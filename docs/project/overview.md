@@ -161,7 +161,8 @@ backend-go/
 | POST   | `/user-status/create`     | создать статус                              |
 | PUT    | `/user-status/update?id=` | обновить статус                             |
 | DELETE | `/user-status/delete?id=` | удалить статус                              |
-| GET    | `/products`               | список товаров                              |
+| GET    | `/products`               | список товаров (`?limit=&offset=`)          |
+| GET    | `/products/count`         | количество товаров (`{"count": N}`)         |
 | GET    | `/product?id=`            | товар по id                                 |
 | POST   | `/product/create`         | создать товар                               |
 | PUT    | `/product/update?id=`     | обновить товар                              |
@@ -216,8 +217,8 @@ delete и logout, `400` — неверный JSON/`id`/обязательные 
 корзину пока нельзя: бэкенд не реализовал `PUT /cart/items` и `DELETE /cart`.
 Поля `price` /
 `stock` уже приходят в ответах `/products` и `/product?id=` и редактируются в
-админ-панели, но карточки витрины их пока не показывают; цена в корзине
-приходит из `GET /cart`. Оформление заказа в UI не подключено: для `POST /order/checkout` нужен заголовок
+админ-панели, карточки витрины показывают цену и остаток, а корзина берёт цену
+из `GET /cart`. Оформление заказа в UI не подключено: для `POST /order/checkout` нужен заголовок
 `Idempotency-Key`. Оставшиеся пункты — в `docs/project/tasks.md` (E2, E3, E6) и
 `docs/project/implemented.md`.
 
