@@ -1,22 +1,27 @@
 package controller
 
 import (
-	"encoding/json"
-	"fmt"
-	"hello-go-backend/internal/product"
+	"errors"
+	"log"
 	"net/http"
+
+	"hello-go-backend/internal/httpx"
+	"hello-go-backend/internal/product"
 )
 
 func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
-	products, err := product.GetAllProduct(h.db)
-
+	page, err := httpx.ParsePage(r)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, "Error: %v", err)
+		httpx.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
 
-	w.Header().Set("Content-Type", "application/json")
+	products, err := product.GetAllProduct(h.db, page.Limit, page.Offset)
+	if err != nil {
+		log.Printf("product get all: %v", err)
+		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		return
+	}
 
-	json.NewEncoder(w).Encode(products)
+	httpx.WriteJSON(w, http.StatusOK, products)
 }

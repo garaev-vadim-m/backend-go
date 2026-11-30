@@ -56,10 +56,11 @@ func scanProduct(s scanner) (*Product, error) {
 	return p, nil
 }
 
-func GetAllProduct(db *sql.DB) ([]*Product, error) {
-	query := `SELECT` + productColumns + ` FROM products p` + productJoins
+func GetAllProduct(db *sql.DB, limit, offset int) ([]*Product, error) {
+	query := `SELECT` + productColumns + ` FROM products p` + productJoins +
+		`ORDER BY p.id LIMIT $1 OFFSET $2`
 
-	rows, err := db.Query(query)
+	rows, err := db.Query(query, limit, offset)
 	if err != nil {
 		return nil, err
 	}
