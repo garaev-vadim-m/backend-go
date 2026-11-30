@@ -24,7 +24,11 @@ func ParsePage(r *http.Request) (Page, error) {
 	p := Page{Limit: DefaultLimit}
 	q := r.URL.Query()
 
-	if s := q.Get("Limit"); s != "" {
+	s := q.Get("limit")
+	if s == "" {
+		s = q.Get("Limit")
+	}
+	if s != "" {
 		n, err := strconv.Atoi(s)
 
 		if err != nil || n <= 0 {
@@ -41,7 +45,7 @@ func ParsePage(r *http.Request) (Page, error) {
 	if s := q.Get("offset"); s != "" {
 		n, err := strconv.Atoi(s)
 
-		if err != nil || n <= 0 {
+		if err != nil || n < 0 {
 			return Page{}, errors.New("offset must be a non-negative integer")
 		}
 

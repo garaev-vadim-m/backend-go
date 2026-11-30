@@ -56,9 +56,11 @@ func scanProduct(s scanner) (*Product, error) {
 	return p, nil
 }
 
+// GetAllProduct возвращает страницу товаров, отсортированную по id.
 func GetAllProduct(db *sql.DB, limit, offset int) ([]*Product, error) {
-	query := `SELECT` + productColumns + ` FROM products p` + productJoins +
-		`ORDER BY p.id LIMIT $1 OFFSET $2`
+	query := `SELECT` + productColumns + ` FROM products p` + productJoins + `
+		ORDER BY p.id
+		LIMIT $1 OFFSET $2`
 
 	rows, err := db.Query(query, limit, offset)
 	if err != nil {
@@ -66,7 +68,8 @@ func GetAllProduct(db *sql.DB, limit, offset int) ([]*Product, error) {
 	}
 	defer rows.Close()
 
-	var products []*Product
+	// Пустой слайс, а не nil: иначе при пустой странице будет "null".
+	products := make([]*Product, 0, limit)
 
 	for rows.Next() {
 		p, err := scanProduct(rows)
@@ -81,6 +84,14 @@ func GetAllProduct(db *sql.DB, limit, offset int) ([]*Product, error) {
 	}
 
 	return products, nil
+}
+
+func CountProduct(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM products`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetProduct(db *sql.DB, id int) (*Product, error) {

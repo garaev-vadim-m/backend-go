@@ -173,6 +173,7 @@ func main() {
 	//PRODUCT
 	productHandler := controllerProduct.NewHandler(database.DB)
 	mux.HandleFunc("GET /products", productHandler.GetAll)
+	mux.HandleFunc("GET /products/count", productHandler.Count)
 	mux.HandleFunc("GET /product", productHandler.Get)
 	mux.Handle("POST /product/create", auth.RequireRole("admin", http.HandlerFunc(productHandler.Create)))
 	mux.Handle("DELETE /product/delete", auth.RequireRole("admin", http.HandlerFunc(productHandler.Delete)))
