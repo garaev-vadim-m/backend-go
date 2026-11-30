@@ -1,0 +1,3 @@
+ALTER TABLE carts ADD COLUMN IF NOT EXISTS anon_id VARCHAR(64) UNIQUE;
+ALTER TABLE carts ADD CONSTRAINT carts_owner_check
+    CHECK (user_id IS NOT NULL OR anon_id IS NOT NULL);
