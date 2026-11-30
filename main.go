@@ -119,6 +119,10 @@ func main() {
 		panic(err)
 	}
 
+	if err := database.SeedProducts(); err != nil {
+		panic(err)
+	}
+
 	staticFS, err := fs.Sub(webFS, "web")
 	if err != nil {
 		panic(err)
