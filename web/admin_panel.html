@@ -172,7 +172,7 @@
     },
     products: {
       label: "Products",
-      list: "/products",
+      list: "/products?limit=100",
       get: (id) => `/product?id=${encodeURIComponent(id)}`,
       create: "/product/create",
       update: (id) => `/product/update?id=${encodeURIComponent(id)}`,

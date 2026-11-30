@@ -20,16 +20,27 @@
   .muted{color:var(--muted)}
   .badge{font-size:12px;padding:2px 8px;border-radius:999px;border:1px solid var(--border);color:var(--muted)}
   main{padding:18px}
-  .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
-  .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
-  .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
-  .card h3{margin:0;font-size:15px}
-  .card p{margin:0;color:var(--muted);font-size:13px;white-space:pre-wrap;word-break:break-word}
-  .card .meta{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-  .card .actions{display:flex;gap:8px;margin-top:4px}
-  .status{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--ok);color:var(--ok)}
-  .empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:10px}
-  #error{color:#e5534b}
+   .toolbar{display:flex;align-items:center;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+   .toolbar label{display:flex;align-items:center;gap:6px;color:var(--muted)}
+   select{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
+   select:hover{border-color:var(--accent)}
+   .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+   .card{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px;display:flex;flex-direction:column;gap:8px}
+   .card h3{margin:0;font-size:15px}
+   .card p{margin:0;color:var(--muted);font-size:13px;white-space:pre-wrap;word-break:break-word}
+   .card .price{font-size:18px;font-weight:600}
+   .card .meta{margin-top:auto;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+   .card .actions{display:flex;gap:8px;margin-top:4px}
+   .status{font-size:11px;padding:2px 8px;border-radius:999px;border:1px solid var(--ok);color:var(--ok)}
+   .stock{font-size:12px;color:var(--muted)}
+   .stock.out{color:#e5534b}
+   .pagination{display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap;margin-top:18px}
+   .pagination button{min-width:36px}
+   .pagination button[aria-current="page"]{background:var(--accent);border-color:var(--accent);color:#fff}
+   button:disabled{opacity:.45;cursor:not-allowed}
+   .pagination .dots{padding:0 4px;color:var(--muted)}
+   .empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:10px}
+   #error{color:#e5534b}
 </style>
 </head>
 <body>
@@ -44,10 +55,18 @@
 <main>
   <div class="toolbar">
     <button id="reload">Обновить</button>
+    <label for="limit">Показывать по
+      <select id="limit">
+        <option value="20">20</option>
+        <option value="40">40</option>
+        <option value="60">60</option>
+      </select>
+    </label>
     <span id="info" class="muted"></span>
   </div>
   <div id="error" class="muted"></div>
   <div id="grid" class="grid"></div>
+  <nav id="pagination" class="pagination" aria-label="Страницы товаров"></nav>
 </main>
 
 <script>
@@ -65,8 +84,12 @@
   const grid = document.getElementById("grid");
   const info = document.getElementById("info");
   const errorEl = document.getElementById("error");
+  const limitSelect = document.getElementById("limit");
+  const paginationEl = document.getElementById("pagination");
 
   let currentUser = null;
+  let page = 1;
+  let total = 0;
 
   function renderSession() {
     sessionEl.textContent = "";
@@ -164,6 +187,60 @@
     }
   }
 
+  function formatPrice(value) {
+    const num = Number(value);
+    if (value == null || value === "" || !Number.isFinite(num)) return "—";
+    return num.toLocaleString("ru-RU", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+
+  function pageNumbers(current, count) {
+    if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+    const pages = [1];
+    const start = Math.max(2, Math.min(current - 1, count - 4));
+    const end = Math.min(count - 1, start + 3);
+    if (start > 2) pages.push(null);
+    for (let n = start; n <= end; n++) pages.push(n);
+    if (end < count - 1) pages.push(null);
+    pages.push(count);
+    return pages;
+  }
+
+  function goToPage(nextPage) {
+    page = Math.max(1, nextPage);
+    load();
+  }
+
+  function renderPagination() {
+    paginationEl.replaceChildren();
+    const limit = Number(limitSelect.value);
+    const totalPages = Math.max(1, Math.ceil(total / limit));
+    if (total === 0) return;
+
+    const addButton = (text, target, options = {}) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = text;
+      button.disabled = options.disabled || false;
+      if (options.label) button.setAttribute("aria-label", options.label);
+      if (options.current) button.setAttribute("aria-current", "page");
+      if (!button.disabled) button.addEventListener("click", () => goToPage(target));
+      paginationEl.appendChild(button);
+    };
+
+    addButton("‹", page - 1, { disabled: page <= 1, label: "Предыдущая страница" });
+    for (const item of pageNumbers(page, totalPages)) {
+      if (item === null) {
+        const dots = document.createElement("span");
+        dots.className = "dots";
+        dots.textContent = "…";
+        paginationEl.appendChild(dots);
+        continue;
+      }
+      addButton(String(item), item, { current: item === page });
+    }
+    addButton("›", page + 1, { disabled: page >= totalPages, label: "Следующая страница" });
+  }
+
   function card(product) {
     const el = document.createElement("article");
     el.className = "card";
@@ -178,8 +255,18 @@
       el.appendChild(desc);
     }
 
+    const price = document.createElement("div");
+    price.className = "price";
+    price.textContent = formatPrice(product.price);
+    el.appendChild(price);
+
     const meta = document.createElement("div");
     meta.className = "meta";
+    const stockValue = Number(product.stock) || 0;
+    const stock = document.createElement("span");
+    stock.className = stockValue === 0 ? "stock out" : "stock";
+    stock.textContent = `Остаток: ${stockValue}`;
+    meta.appendChild(stock);
     if (product.status && (product.status.name || product.status.code)) {
       const st = document.createElement("span");
       st.className = "status";
@@ -206,26 +293,41 @@
 
   async function load() {
     grid.innerHTML = "";
+    paginationEl.replaceChildren();
     errorEl.textContent = "";
     info.textContent = "Загрузка…";
     try {
-      const data = await api("/products");
+      const limit = Number(limitSelect.value);
+      const countData = await api("/products/count");
+      total = Math.max(0, Number(countData?.count) || 0);
+      const totalPages = Math.max(1, Math.ceil(total / limit));
+      if (page > totalPages) page = totalPages;
+      const offset = (page - 1) * limit;
+
+      const data = await api(`/products?limit=${encodeURIComponent(limit)}&offset=${encodeURIComponent(offset)}`);
       const items = Array.isArray(data) ? data : [];
-      info.textContent = `Товаров: ${items.length}`;
-      if (!items.length) {
+
+      if (total === 0) {
+        info.textContent = "Товаров: 0";
         const empty = document.createElement("div");
         empty.className = "empty";
         empty.textContent = "Товаров пока нет.";
         grid.appendChild(empty);
         return;
       }
+
+      const from = offset + 1;
+      const to = Math.min(offset + items.length, total);
+      info.textContent = `Показано ${from}–${to} из ${total}`;
       for (const p of items) grid.appendChild(card(p));
+      renderPagination();
     } catch (e) {
       info.textContent = "";
       errorEl.textContent = `Не удалось загрузить товары: ${e.message}`;
     }
   }
 
+  limitSelect.addEventListener("change", () => { page = 1; load(); });
   document.getElementById("reload").addEventListener("click", load);
   loadSession();
   load();
