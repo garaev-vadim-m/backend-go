@@ -50,7 +50,7 @@
   <span id="session" class="muted"></span>
   <a id="cartLink" href="cart.html">Корзина <span id="cartCount" class="badge" hidden>0</span></a>
   <a id="adminLink" href="admin_panel.html" hidden>Админ-панель</a>
-  <a id="authLink" href="auth.html">Войти</a>
+  <a id="authLink" href="auth.html?next=/index.html">Войти</a>
 </header>
 <main>
   <div class="toolbar">
@@ -111,9 +111,8 @@
         credentials: "include",
       });
       if (!response.ok) {
-        localStorage.removeItem(AUTH_STORAGE_KEY);
+        if (response.status === 401) localStorage.removeItem(AUTH_STORAGE_KEY);
         currentUser = null;
-        renderSession();
         return;
       }
       const data = await response.json();
@@ -125,9 +124,10 @@
       }
     } catch {
       currentUser = null;
+    } finally {
+      renderSession();
+      await loadCartCount();
     }
-    renderSession();
-    await loadCartCount();
   }
 
   async function api(path, options = {}) {

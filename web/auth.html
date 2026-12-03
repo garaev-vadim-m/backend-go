@@ -86,6 +86,7 @@
   const tabs = document.getElementById("tabs");
   const storedBase = (localStorage.getItem("hello-go-backend.apiBase") || "").replace(/\/+$/, "");
   const API_BASE = storedBase === "http://localhost:8080" ? "" : storedBase;
+  let sessionGeneration = 0;
 
   function setStatus(text, type = "") {
     status.className = "status" + (type ? " " + type : "");
@@ -123,6 +124,18 @@
     return fallback;
   }
 
+  function redirectTarget(role) {
+    const next = new URLSearchParams(window.location.search).get("next") || "";
+    let target = "";
+    if (next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") && !/[\u0000-\u001F]/.test(next)) {
+      target = next;
+    } else if (/^(?:index|admin_panel|cart)\.html(?:[?#]|$)/.test(next)) {
+      target = next;
+    }
+    if (target) return target;
+    return role === "admin" ? "admin_panel.html" : "index.html";
+  }
+
   async function fetchMe() {
     const response = await fetch(`${API_BASE}/user/me`, {
       headers: { Accept: "application/json" },
@@ -154,23 +167,28 @@
     if (!response.ok) {
       throw new Error(`HTTP ${response.status}: ${responseMessage(data, "Не удалось войти")}`);
     }
-    const user = await fetchMe();
-    if (!user) {
-      throw new Error("Вход выполнен, но не удалось получить профиль пользователя");
+    sessionGeneration++;
+    let user = null;
+    try {
+      user = await fetchMe();
+    } catch {
+      user = null;
     }
-    const auth = { user, authenticatedAt: new Date().toISOString() };
+    const auth = user
+      ? { user, authenticatedAt: new Date().toISOString() }
+      : { user: { email }, authenticatedAt: new Date().toISOString() };
+    cachedAuth = auth;
     localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
     showSession(auth);
 
-    const role = String(user.rule?.code || user.rule?.name || "").toLowerCase();
-    const identity = user.email || email;
-      if (role === "admin") {
-        setStatus(`Вход выполнен как <${identity}>. Переход в админ-панель…`, "ok");
-        window.location.href = "admin_panel.html";
-      } else {
-        setStatus(`Вход выполнен как <${identity}>. Переход в магазин…`, "ok");
-        window.location.href = "index.html";
-      }
+    const role = String(user?.rule?.code || user?.rule?.name || "").toLowerCase();
+    const identity = user?.email || email;
+    const adjusted = Number(data?.cart_adjusted) || 0;
+    const messages = [`Вход выполнен как <${identity}>. Переход…`];
+    if (!user) messages.push("Профиль пользователя не удалось загрузить.");
+    if (adjusted > 0) messages.push(`Некоторые позиции корзины скорректированы по остаткам: ${adjusted}.`);
+    setStatus(messages.join(" "), "ok");
+    window.location.href = redirectTarget(role);
   }
 
   let cachedAuth = null;
@@ -181,16 +199,29 @@
   }
 
   async function restoreSession() {
-    if (!cachedAuth) return;
-    setStatus("Проверка сессии…");
+    const generation = ++sessionGeneration;
+    if (cachedAuth) setStatus("Проверка сессии…");
+    let user = null;
     try {
-      const user = await fetchMe();
-      if (!user) throw new Error("сессия не активна");
-      const auth = { ...cachedAuth, user };
+      user = await fetchMe();
+    } catch {
+      user = null;
+    }
+    if (generation !== sessionGeneration) return;
+    if (user) {
+      const auth = {
+        ...(cachedAuth || {}),
+        user,
+        authenticatedAt: cachedAuth?.authenticatedAt || new Date().toISOString(),
+      };
+      cachedAuth = auth;
       localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
       showSession(auth);
-    } catch {
+      return;
+    }
+    if (cachedAuth) {
       localStorage.removeItem(STORAGE_KEY);
+      cachedAuth = null;
       setMode("login");
       setStatus("Не удалось подтвердить сессию, выполните вход.", "err");
     }
@@ -242,25 +273,38 @@
 
   logoutBtn.addEventListener("click", async () => {
     let serverError = null;
+    let confirmed = false;
+    logoutBtn.disabled = true;
+    setStatus("Завершение сессии…");
     try {
       const response = await fetch(`${API_BASE}/user/logout`, {
         method: "POST",
         headers: { Accept: "application/json" },
         credentials: "include",
       });
-      if (!response.ok && response.status !== 401) {
+      if (response.ok || response.status === 401) {
+        confirmed = true;
+      } else {
         serverError = `HTTP ${response.status}`;
       }
     } catch (e) {
       serverError = e.message;
+    } finally {
+      logoutBtn.disabled = false;
     }
+    if (!confirmed) {
+      setStatus(`Не удалось завершить сессию: ${serverError}. Повторите попытку.`, "err");
+      return;
+    }
+    sessionGeneration++;
     localStorage.removeItem(STORAGE_KEY);
+    cachedAuth = null;
     logoutBtn.hidden = true;
     tabs.hidden = false;
     setMode("login");
     loginForm.reset();
     registerForm.reset();
-    setStatus(serverError ? `Локальная сессия очищена, но сервер не ответил: ${serverError}` : "Сессия завершена.", serverError ? "err" : "");
+    setStatus("Сессия завершена.");
   });
 })();
 </script>

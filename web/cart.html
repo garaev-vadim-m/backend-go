@@ -39,7 +39,7 @@
   <span id="session" class="muted"></span>
   <a href="index.html">Магазин</a>
   <a id="adminLink" href="admin_panel.html" hidden>Админ-панель</a>
-  <a id="authLink" href="auth.html">Войти</a>
+  <a id="authLink" href="auth.html?next=/cart.html">Войти</a>
 </header>
 <main>
   <div class="toolbar">
@@ -64,12 +64,30 @@
   const cartEl = document.getElementById("cart");
   const errorEl = document.getElementById("error");
 
-  function renderSession() {
+  async function renderSession() {
     sessionEl.textContent = "";
     authLink.textContent = "Войти";
     adminLink.hidden = true;
+
     let user = null;
-    try { user = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null")?.user; } catch {}
+    try {
+      const response = await fetch(`${API_BASE}/user/me`, {
+        headers: { Accept: "application/json" },
+        credentials: "include",
+      });
+      if (!response.ok) return;
+      const data = await response.json();
+      let cached = null;
+      try { cached = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null"); } catch {}
+      if (data && typeof data === "object" && data.id !== undefined) {
+        user = data;
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...cached, user }));
+      } else {
+        user = cached?.user || null;
+      }
+    } catch {
+      return;
+    }
     if (!user) return;
 
     const identity = user.email || user.name || `id=${user.id}`;
