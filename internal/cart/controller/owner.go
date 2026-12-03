@@ -8,8 +8,6 @@ import (
 	"net/http"
 )
 
-const cartCookie = "cart_id"
-
 const cartCookieMaxAge = 30 * 24 * 60 * 60
 
 func (h *Handler) owner(w http.ResponseWriter, r *http.Request, create bool) (cart.Owner, bool, error) {
@@ -18,7 +16,7 @@ func (h *Handler) owner(w http.ResponseWriter, r *http.Request, create bool) (ca
 		return cart.Owner{UserID: &id}, true, nil
 	}
 
-	if c, err := r.Cookie(cartCookie); err == nil && c.Value != "" {
+	if c, err := r.Cookie(cart.CookieName); err == nil && c.Value != "" {
 		anon := c.Value
 		return cart.Owner{AnonID: &anon}, true, nil
 	}
@@ -36,7 +34,7 @@ func (h *Handler) owner(w http.ResponseWriter, r *http.Request, create bool) (ca
 	anon := hex.EncodeToString(b)
 
 	http.SetCookie(w, &http.Cookie{
-		Name:     cartCookie,
+		Name:     cart.CookieName,
 		Value:    anon,
 		Path:     "/",
 		MaxAge:   cartCookieMaxAge,

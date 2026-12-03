@@ -80,21 +80,24 @@ func RemoveItem(ctx context.Context, db *sql.DB, o Owner, productID int) (bool, 
 	return n > 0, nil
 }
 
-func ensureCart(ctx context.Context, db *sql.DB, o Owner) (int, error) {
+func ensureCart(ctx context.Context, q rowQuerier, o Owner) (int, error) {
 	var id int
 	var err error
 
 	if o.UserID != nil {
-		err = db.QueryRowContext(ctx, `
-					INSERT INTO carts (user_id) VALUES ($1)
-					ON CONFLICT (user_id) DO UPDATE SET updated_at = now()
-					RETURNING id`, *o.UserID).Scan(&id)
+		err = q.QueryRowContext(ctx, `
+			INSERT INTO carts (user_id) VALUES ($1)
+			ON CONFLICT (user_id) DO UPDATE SET updated_at = now()
+			RETURNING id`, *o.UserID).Scan(&id)
 	} else {
-		err = db.QueryRowContext(ctx, `
+		err = q.QueryRowContext(ctx, `
 			INSERT INTO carts (anon_id) VALUES ($1)
 			ON CONFLICT (anon_id) DO UPDATE SET updated_at = now()
 			RETURNING id`, *o.AnonID).Scan(&id)
 	}
-
 	return id, err
+}
+
+type rowQuerier interface {
+	QueryRowContext(ctx context.Context, query string, agrs ...any) *sql.Row
 }
