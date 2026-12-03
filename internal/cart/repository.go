@@ -7,24 +7,26 @@ import (
 
 // AddItem добавляет товар в корзину, корзину создает при необходимости.
 // Повторное добавление увеличивает количество.
-func AddItem(db *sql.DB, userID, productID, qty int) error {
-	_, err := db.Exec(`
-		WITH c AS (
-			INSERT INTO carts (user_id) VALUES ($1)
-			ON CONFLICT (user_id) DO UPDATE SET updated_at = now()
-			RETURNING id
-		)
+func AddItem(ctx context.Context, db *sql.DB, o Owner, productID, qty int) error {
+	cartID, err := ensureCart(ctx, db, o)
+	if err != nil {
+		return err
+	}
+
+	_, err = db.ExecContext(ctx, `
 		INSERT INTO cart_items (cart_id, product_id, quantity)
-		SELECT id, $2::int, $3::int FROM c
+		VALUES ($1, $2, $3)
 		ON CONFLICT (cart_id, product_id)
 		DO UPDATE SET quantity = cart_items.quantity + EXCLUDED.quantity`,
-		userID, productID, qty)
+		cartID, productID, qty)
 	return err
 }
 
 // GetCart возвращает корзину одним запросом: позиции и итог из одного снимка.
 // Пустая корзина: items = [], total = "0.00".
-func GetCart(ctx context.Context, db *sql.DB, userID int) (*Cart, error) {
+func GetCart(ctx context.Context, db *sql.DB, o Owner) (*Cart, error) {
+	cond, arg := o.condition()
+
 	rows, err := db.QueryContext(ctx, `
 		SELECT p.id, p.name, p.price::text, ci.quantity,
 		       (ci.quantity * p.price)::text,
@@ -32,8 +34,8 @@ func GetCart(ctx context.Context, db *sql.DB, userID int) (*Cart, error) {
 		FROM carts c
 		JOIN cart_items ci ON ci.cart_id = c.id
 		JOIN products p ON p.id = ci.product_id
-		WHERE c.user_id = $1
-		ORDER BY p.id`, userID)
+		WHERE `+cond+`
+		ORDER BY p.id`, arg)
 	if err != nil {
 		return nil, err
 	}
@@ -44,38 +46,30 @@ func GetCart(ctx context.Context, db *sql.DB, userID int) (*Cart, error) {
 	for rows.Next() {
 		var item Item
 		var total string
-
-		if err := rows.Scan(
-			&item.ProductID,
-			&item.Name,
-			&item.Price,
-			&item.Quantity,
-			&item.Total,
-			&total,
-		); err != nil {
+		if err := rows.Scan(&item.ProductID, &item.Name, &item.Price,
+			&item.Quantity, &item.Total, &total); err != nil {
 			return nil, err
 		}
-
 		cart.Items = append(cart.Items, item)
-		cart.Total = total // одинаковое значение во всех строках, берём последнее
+		cart.Total = total
 	}
-
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
-
 	return cart, nil
 }
 
 // RemoveItem удаляет товар из корзины пользователя.
 // Возвращает false, если такого товара в корзине не было.
-func RemoveItem(db *sql.DB, userID, productID int) (bool, error) {
-	res, err := db.Exec(`
+func RemoveItem(ctx context.Context, db *sql.DB, o Owner, productID int) (bool, error) {
+	cond, arg := o.condition()
+
+	res, err := db.ExecContext(ctx, `
 		DELETE FROM cart_items ci
 		USING carts c
 		WHERE ci.cart_id = c.id
-		  AND c.user_id = $1
-		  AND ci.product_id = $2`, userID, productID)
+		  AND `+cond+`
+		  AND ci.product_id = $2`, arg, productID)
 	if err != nil {
 		return false, err
 	}
@@ -84,4 +78,23 @@ func RemoveItem(db *sql.DB, userID, productID int) (bool, error) {
 		return false, err
 	}
 	return n > 0, nil
+}
+
+func ensureCart(ctx context.Context, db *sql.DB, o Owner) (int, error) {
+	var id int
+	var err error
+
+	if o.UserID != nil {
+		err = db.QueryRowContext(ctx, `
+					INSERT INTO carts (user_id) VALUES ($1)
+					ON CONFLICT (user_id) DO UPDATE SET updated_at = now()
+					RETURNING id`, *o.UserID).Scan(&id)
+	} else {
+		err = db.QueryRowContext(ctx, `
+			INSERT INTO carts (anon_id) VALUES ($1)
+			ON CONFLICT (anon_id) DO UPDATE SET updated_at = now()
+			RETURNING id`, *o.AnonID).Scan(&id)
+	}
+
+	return id, err
 }

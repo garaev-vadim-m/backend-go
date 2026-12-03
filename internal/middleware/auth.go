@@ -78,3 +78,22 @@ func extractToken(r *http.Request) (string, bool) {
 
 	return "", false
 }
+
+func (a *Auth) Optional(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if token, _ := extractToken(r); token != "" {
+			userID, role, err := session.Validate(a.db, token)
+
+			switch {
+			case err == nil:
+				ctx := context.WithValue(r.Context(), ctxKey{}, Identity{ID: userID, Role: role})
+				next.ServeHTTP(w, r.WithContext(ctx))
+			case !errors.Is(err, errs.ErrUnauthorized):
+				httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+				return
+			}
+		}
+
+		next.ServeHTTP(w, r)
+	})
+}

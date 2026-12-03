@@ -184,10 +184,10 @@ func main() {
 	mux.Handle("PUT /product/update", auth.RequireRole("admin", http.HandlerFunc(productHandler.Update)))
 	//END PRODUCT
 	//CART
-	cartHandler := controllerCart.NewHandler(database.DB)
-	mux.Handle("GET /cart", auth.Require(http.HandlerFunc(cartHandler.Get)))
-	mux.Handle("POST /cart/items", auth.Require(http.HandlerFunc(cartHandler.AddItem)))
-	mux.Handle("DELETE /cart/items", auth.Require(http.HandlerFunc(cartHandler.RemoveItem)))
+	cartHandler := controllerCart.NewHandler(database.DB, cookieSecure)
+	mux.Handle("GET /cart", auth.Optional(http.HandlerFunc(cartHandler.Get)))
+	mux.Handle("POST /cart/items", auth.Optional(http.HandlerFunc(cartHandler.AddItem)))
+	mux.Handle("DELETE /cart/items", auth.Optional(http.HandlerFunc(cartHandler.RemoveItem)))
 	//END CART
 	//ORDER
 	orderHandler := controllerOrder.NewHandler(database.DB)

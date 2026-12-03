@@ -4,25 +4,29 @@ import (
 	"errors"
 	"hello-go-backend/internal/cart"
 	"hello-go-backend/internal/httpx"
-	"hello-go-backend/internal/middleware"
 	"log"
 	"net/http"
+	"strconv"
 )
 
 func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
-	me, ok := middleware.IdentityFromContext(r.Context())
-	if !ok {
-		httpx.WriteError(w, http.StatusUnauthorized, errors.New("not logged in"))
+	o, found, err := h.owner(w, r, false)
+	if err != nil {
+		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		return
+	}
+	if !found {
+		httpx.WriteError(w, http.StatusNotFound, errors.New("item not in cart"))
 		return
 	}
 
-	productID, err := httpx.ParseInt(r, "product_id")
+	productID, err := strconv.Atoi(r.URL.Query().Get("product_id"))
 	if err != nil || productID <= 0 {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("positive product_id is required"))
 		return
 	}
 
-	removed, err := cart.RemoveItem(h.db, me.ID, productID)
+	removed, err := cart.RemoveItem(r.Context(), h.db, o, productID)
 	if err != nil {
 		log.Printf("cart remove item: %v", err)
 		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
