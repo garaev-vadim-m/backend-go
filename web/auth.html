@@ -164,12 +164,13 @@
 
     const role = String(user.rule?.code || user.rule?.name || "").toLowerCase();
     const identity = user.email || email;
-    if (role === "admin") {
-      setStatus(`Вход выполнен как <${identity}>. Переход в админ-панель…`, "ok");
-      window.location.href = "admin_panel.html";
-    } else {
-      setStatus(`Вход выполнен как <${identity}>.`, "ok");
-    }
+      if (role === "admin") {
+        setStatus(`Вход выполнен как <${identity}>. Переход в админ-панель…`, "ok");
+        window.location.href = "admin_panel.html";
+      } else {
+        setStatus(`Вход выполнен как <${identity}>. Переход в магазин…`, "ok");
+        window.location.href = "index.html";
+      }
   }
 
   let cachedAuth = null;
