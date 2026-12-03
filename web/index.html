@@ -136,6 +136,7 @@
       credentials: "include",
       headers: { Accept: "application/json", ...(options.headers || {}) },
     });
+    if (res.status === 204) return null;
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -149,28 +150,19 @@
   }
 
   async function loadCartCount() {
-    if (!currentUser) {
-      cartCount.hidden = true;
-      return;
-    }
     try {
       const data = await api("/cart");
       const items = Array.isArray(data?.items) ? data.items : [];
       const count = items.reduce((sum, item) => sum + (Number(item.quantity) || 0), 0);
       cartCount.textContent = String(count);
       cartCount.hidden = count === 0;
-    } catch (e) {
+    } catch {
       cartCount.hidden = true;
-      if (e.status === 401) window.location.assign("auth.html");
     }
   }
 
   async function addToCart(product, button) {
     errorEl.textContent = "";
-    if (!currentUser) {
-      window.location.assign("auth.html");
-      return;
-    }
     button.disabled = true;
     try {
       await api("/cart/items", {
@@ -181,7 +173,6 @@
       await loadCartCount();
     } catch (e) {
       errorEl.textContent = `Не удалось добавить товар в корзину: ${e.message}`;
-      if (e.status === 401) window.location.assign("auth.html");
     } finally {
       button.disabled = false;
     }

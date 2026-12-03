@@ -85,10 +85,7 @@
       headers: { Accept: "application/json", ...(options.headers || {}) },
       credentials: "include",
     });
-    if (res.status === 401) {
-      window.location.assign("auth.html");
-      throw new Error("Требуется вход");
-    }
+    if (res.status === 204) return null;
     const text = await res.text();
     let data = null;
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
@@ -143,7 +140,7 @@
       remove.type = "button";
       remove.className = "danger";
       remove.textContent = "Удалить";
-      remove.dataset.removeProduct = cell(item.product_id);
+      remove.dataset.removeProduct = String(item.product_id ?? "");
       remove.addEventListener("click", () => removeItem(remove));
       action.appendChild(remove);
       row.appendChild(action);
@@ -172,7 +169,7 @@
       });
       await loadCart();
     } catch (e) {
-      if (e.message !== "Требуется вход") errorEl.textContent = `Не удалось удалить товар: ${e.message}`;
+      errorEl.textContent = `Не удалось удалить товар: ${e.message}`;
       button.disabled = false;
     }
   }
@@ -184,7 +181,7 @@
       renderCart(await api("/cart"));
     } catch (e) {
       cartEl.textContent = "";
-      if (e.message !== "Требуется вход") errorEl.textContent = `Не удалось загрузить корзину: ${e.message}`;
+      errorEl.textContent = `Не удалось загрузить корзину: ${e.message}`;
     }
   }
 
