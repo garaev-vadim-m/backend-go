@@ -88,6 +88,7 @@ func (a *Auth) Optional(next http.Handler) http.Handler {
 			case err == nil:
 				ctx := context.WithValue(r.Context(), ctxKey{}, Identity{ID: userID, Role: role})
 				next.ServeHTTP(w, r.WithContext(ctx))
+				return
 			case !errors.Is(err, errs.ErrUnauthorized):
 				httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
 				return

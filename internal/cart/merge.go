@@ -30,7 +30,7 @@ func MergeAnon(ctx context.Context, db *sql.DB, userID int, anonID string) (int,
 	}
 
 	if err != nil {
-		return 0, nil
+		return 0, err
 	}
 
 	userCartID, err := ensureCart(ctx, tx, Owner{UserID: &userID})
