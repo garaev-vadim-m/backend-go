@@ -37,8 +37,10 @@ services:
       DB_USER: postgres
       DB_PASSWORD: postgres
       DB_NAME: myapp
+      REDIS_ADDR: redis:6379
     depends_on:
       - postgres
+      - redis
 
   postgres:
     image: postgres:15-alpine
@@ -56,15 +58,31 @@ services:
       timeout: 5s
       retries: 5
 
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
 volumes:
   postgres_data:
+  redis_data:
 ```
 
 - `postgres` — сервис БД (готовый образ, не собираем)
-- `depends_on` — app стартует после postgres
-- `environment` — переменные окружения; `DB_HOST` указывает на имя сервиса `postgres`
+- `redis` — кэш/хранилище (готовый образ); в проекте поднят с `appendonly`
+  и volume, но Go-код пока не использует `REDIS_ADDR`
+- `depends_on` — app стартует после postgres и redis
+- `environment` — переменные окружения; `DB_HOST`/`REDIS_ADDR` указывают на имена сервисов
 - `volumes` — данные сохраняются между перезапусками
-- `healthcheck` — проверка, что PostgreSQL готов принимать подключения
+- `healthcheck` — проверка, что PostgreSQL и Redis готовы принимать подключения
 
 ## healthcheck
 
@@ -84,8 +102,9 @@ healthcheck:
 Приложение всё равно не должно падать, если БД ещё поднимается: `InitDB` в `internal/database/database.go` делает 5 попыток подключения с паузой 2 секунды.
 
 После подключения к БД приложение применяет миграции (`golang-migrate`, файлы
-встроены в бинарник) и выполняет `SeedAdmin`: создаёт роли `admin`/`user` и
-технического пользователя. Его данные задаются переменными `ADMIN_EMAIL`,
+встроены в бинарник), выполняет `SeedAdmin`: создаёт роли `admin`/`user` и
+технического пользователя, а `SeedProducts` добавляет демо-товары, если их ещё
+нет. Данные админа задаются переменными `ADMIN_EMAIL`,
 `ADMIN_PASSWORD` и `ADMIN_NAME` (по умолчанию `email@email`, `1235`, `tech`).
 Для продакшена их стоит переопределить в `environment` или через `.env`.
 
