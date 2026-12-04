@@ -1,19 +1,19 @@
 package controller
 
 import (
-	"encoding/json"
-	"fmt"
+	"errors"
+	"hello-go-backend/internal/httpx"
 	userstatus "hello-go-backend/internal/user_status"
+	"log"
 	"net/http"
 )
 
 func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 	user_statuses, err := userstatus.GetAllStatus(h.db)
 	if err != nil {
-		w.WriteHeader(http.StatusInternalServerError)
-		fmt.Fprintf(w, "Error: %v", err)
+		log.Printf("user statuses get all: %v", err)
+		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
 		return
 	}
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(user_statuses)
+	httpx.WriteJSON(w, http.StatusOK, user_statuses)
 }
