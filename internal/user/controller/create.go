@@ -9,6 +9,8 @@ import (
 	"hello-go-backend/internal/user"
 	"log"
 	"net/http"
+
+	"github.com/lib/pq"
 )
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
@@ -41,6 +43,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 
 	u, err := user.CreateUser(h.db, req.Name, req.Surname, req.Female, req.Email, passwordHash, req.StatusID, req.RuleID)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			httpx.WriteError(w, http.StatusConflict, errors.New("email already registered"))
+			return
+		}
 		log.Printf("user create: %v", err)
 		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
 		return
