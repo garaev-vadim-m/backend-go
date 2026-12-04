@@ -76,6 +76,9 @@
   const storedBase = (localStorage.getItem("hello-go-backend.apiBase") || "").replace(/\/+$/, "");
   const API_BASE = storedBase === "http://localhost:8080" ? "" : storedBase;
   const AUTH_STORAGE_KEY = "hello-go-backend.auth";
+  const CART_UPDATED_KEY = "hello-go-backend.cartUpdated";
+
+  let cartVersion = localStorage.getItem(CART_UPDATED_KEY) || "";
 
   const sessionEl = document.getElementById("session");
   const authLink = document.getElementById("authLink");
@@ -317,6 +320,15 @@
       errorEl.textContent = `Не удалось загрузить товары: ${e.message}`;
     }
   }
+
+  window.addEventListener("pageshow", (event) => {
+    if (!event.persisted) return;
+    const nextVersion = localStorage.getItem(CART_UPDATED_KEY) || "";
+    if (nextVersion === cartVersion) return;
+    cartVersion = nextVersion;
+    load();
+    loadCartCount();
+  });
 
   limitSelect.addEventListener("change", () => { page = 1; load(); });
   document.getElementById("reload").addEventListener("click", load);

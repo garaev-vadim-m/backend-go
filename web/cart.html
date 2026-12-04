@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<title>hello-go-backend · корзина</title>
+<title>hello-go-backend — Корзина</title>
 <style>
   :root{
     --bg:#0f1216; --panel:#161a20; --panel2:#1d222a; --border:#2b313b;
@@ -17,6 +17,8 @@
   .grow{flex:1}
   a,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:6px 10px;text-decoration:none;cursor:pointer}
   a:hover,button:hover{border-color:var(--accent);color:#fff}
+  button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+  button.primary:hover{filter:brightness(1.05)}
   button.danger{color:var(--danger)}
   button:disabled{cursor:not-allowed;opacity:.5}
   .muted{color:var(--muted)}
@@ -29,15 +31,20 @@
   tr:last-child td{border-bottom:0}
   .total{text-align:right;font-size:16px;font-weight:600;padding:14px 12px}
   .empty{padding:30px;text-align:center;color:var(--muted);border:1px dashed var(--border);border-radius:10px}
-  #error{color:#e5534b}
+  .panel{margin-top:14px;padding:14px;border:1px solid var(--border);border-radius:10px;background:var(--panel)}
+  .panel.ok{border-color:rgba(63,185,80,.5)}
+  .panel h2{margin:0 0 8px;font-size:15px}
+  .panel p{margin:4px 0;color:var(--muted)}
+  .panel strong{color:var(--text)}
+  #error{color:#e5534b;min-height:21px;margin-bottom:10px}
 </style>
 </head>
 <body>
 <header>
-  <h1>hello-go-backend <small>· корзина</small></h1>
+  <h1>hello-go-backend <small>— Корзина</small></h1>
   <span class="grow"></span>
   <span id="session" class="muted"></span>
-  <a href="index.html">Магазин</a>
+  <a href="index.html">Витрина</a>
   <a id="adminLink" href="admin_panel.html" hidden>Админ-панель</a>
   <a id="authLink" href="auth.html?next=/cart.html">Войти</a>
 </header>
@@ -45,9 +52,12 @@
   <div class="toolbar">
     <button id="reload">Обновить</button>
     <a href="index.html">К товарам</a>
+    <span class="grow"></span>
+    <button id="checkout" class="primary" disabled>Оформить заказ</button>
   </div>
-  <div id="error" class="muted"></div>
+  <div id="error"></div>
   <div id="cart"></div>
+  <div id="orderResult" class="panel ok" hidden></div>
 </main>
 
 <script>
@@ -63,38 +73,55 @@
   const adminLink = document.getElementById("adminLink");
   const cartEl = document.getElementById("cart");
   const errorEl = document.getElementById("error");
+  const checkoutBtn = document.getElementById("checkout");
+  const orderResult = document.getElementById("orderResult");
+
+  let currentUser = null;
+  let currentCart = { items: [], total: "0.00" };
+  let checkoutKey = null;
+
+  function idempotencyKey() {
+    if (globalThis.crypto && typeof globalThis.crypto.randomUUID === "function") {
+      return globalThis.crypto.randomUUID();
+    }
+    return `ck-${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  }
 
   async function renderSession() {
     sessionEl.textContent = "";
     authLink.textContent = "Войти";
     adminLink.hidden = true;
+    currentUser = null;
 
-    let user = null;
     try {
       const response = await fetch(`${API_BASE}/user/me`, {
         headers: { Accept: "application/json" },
         credentials: "include",
       });
-      if (!response.ok) return;
+      if (!response.ok) {
+        if (response.status === 401) localStorage.removeItem(AUTH_STORAGE_KEY);
+        return null;
+      }
       const data = await response.json();
       let cached = null;
       try { cached = JSON.parse(localStorage.getItem(AUTH_STORAGE_KEY) || "null"); } catch {}
       if (data && typeof data === "object" && data.id !== undefined) {
-        user = data;
-        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...cached, user }));
+        currentUser = data;
+        localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify({ ...cached, user: currentUser }));
       } else {
-        user = cached?.user || null;
+        currentUser = cached?.user || null;
       }
     } catch {
-      return;
+      return null;
     }
-    if (!user) return;
+    if (!currentUser) return null;
 
-    const identity = user.email || user.name || `id=${user.id}`;
+    const identity = currentUser.email || currentUser.name || `id=${currentUser.id}`;
     sessionEl.textContent = identity;
     authLink.textContent = "Сменить аккаунт";
-    const role = String(user.rule?.code || user.rule?.name || "").toLowerCase();
+    const role = String(currentUser.rule?.code || currentUser.rule?.name || "").toLowerCase();
     if (role === "admin") adminLink.hidden = false;
+    return currentUser;
   }
 
   async function api(path, options = {}) {
@@ -109,7 +136,10 @@
     try { data = text ? JSON.parse(text) : null; } catch { data = text; }
     if (!res.ok) {
       const msg = typeof data === "string" ? data : (data?.error || JSON.stringify(data));
-      throw new Error(`HTTP ${res.status}${msg ? `: ${msg}` : ""}`);
+      const err = new Error(`HTTP ${res.status}${msg ? `: ${msg}` : ""}`);
+      err.status = res.status;
+      err.data = data;
+      throw err;
     }
     return data;
   }
@@ -121,9 +151,32 @@
     return td;
   }
 
+  function updateCheckoutState() {
+    const hasItems = Array.isArray(currentCart.items) && currentCart.items.length > 0;
+    checkoutBtn.disabled = !hasItems;
+    checkoutBtn.textContent = currentUser ? "Оформить заказ" : "Войти и оформить";
+  }
+
+  function showOrderResult(order) {
+    orderResult.hidden = false;
+    orderResult.replaceChildren();
+    const h2 = document.createElement("h2");
+    h2.textContent = `Заказ #${order.id} создан`;
+    const status = document.createElement("p");
+    status.innerHTML = `Статус: <strong></strong>, сумма: <strong></strong>`;
+    const strongs = status.querySelectorAll("strong");
+    strongs[0].textContent = String(order.status || "");
+    strongs[1].textContent = String(order.total || "0.00");
+    const hint = document.createElement("p");
+    hint.textContent = "Корзина очищена. Остатки товаров обновлены при следующей загрузке витрины.";
+    orderResult.append(h2, status, hint);
+  }
+
   function renderCart(data) {
     cartEl.replaceChildren();
-    const items = Array.isArray(data?.items) ? data.items : [];
+    currentCart = data && typeof data === "object" ? data : { items: [], total: "0.00" };
+    const items = Array.isArray(currentCart.items) ? currentCart.items : [];
+    updateCheckoutState();
 
     if (!items.length) {
       const empty = document.createElement("div");
@@ -147,8 +200,7 @@
     const body = document.createElement("tbody");
     for (const item of items) {
       const row = document.createElement("tr");
-      const name = cell(`${item.name || "Без названия"} (#${item.product_id})`);
-      row.appendChild(name);
+      row.appendChild(cell(`${item.name || "Без названия"} (#${item.product_id})`));
       row.appendChild(cell(item.price, "num"));
       row.appendChild(cell(item.quantity, "num"));
       row.appendChild(cell(item.total, "num"));
@@ -162,7 +214,6 @@
       remove.addEventListener("click", () => removeItem(remove));
       action.appendChild(remove);
       row.appendChild(action);
-
       body.appendChild(row);
     }
 
@@ -170,7 +221,7 @@
     const label = cell("Итого");
     label.colSpan = 4;
     totalRow.appendChild(label);
-    totalRow.appendChild(cell(data.total, "num total"));
+    totalRow.appendChild(cell(currentCart.total, "num total"));
     totalRow.appendChild(document.createElement("td"));
     body.appendChild(totalRow);
 
@@ -192,9 +243,57 @@
     }
   }
 
+  async function checkout() {
+    errorEl.textContent = "";
+    orderResult.hidden = true;
+    if (!currentUser) {
+      location.href = "auth.html?next=/cart.html";
+      return;
+    }
+    if (!currentCart.items || !currentCart.items.length) {
+      errorEl.textContent = "Корзина пуста.";
+      return;
+    }
+
+    checkoutBtn.disabled = true;
+    checkoutBtn.textContent = "Оформляем...";
+    checkoutKey = checkoutKey || idempotencyKey();
+    try {
+      const order = await api("/order/checkout", {
+        method: "POST",
+        headers: { "Idempotency-Key": checkoutKey },
+      });
+      checkoutKey = null;
+      localStorage.setItem("hello-go-backend.cartUpdated", String(Date.now()));
+      showOrderResult(order);
+      await loadCart();
+    } catch (e) {
+      if (e.status === 401) {
+        localStorage.removeItem(AUTH_STORAGE_KEY);
+        location.href = "auth.html?next=/cart.html";
+        return;
+      }
+      if (e.status === 400) {
+        checkoutKey = null;
+        await loadCart();
+        errorEl.textContent = "Корзина пуста. Обновите страницу.";
+        return;
+      }
+      if (e.status === 409) {
+        checkoutKey = null;
+        await loadCart();
+        errorEl.textContent = `Недостаточно товара на складе: ${e.message}`;
+        return;
+      }
+      errorEl.textContent = `Не удалось оформить заказ: ${e.message}`;
+    } finally {
+      updateCheckoutState();
+    }
+  }
+
   async function loadCart() {
     errorEl.textContent = "";
-    cartEl.textContent = "Загрузка…";
+    cartEl.textContent = "Загрузка...";
     try {
       renderCart(await api("/cart"));
     } catch (e) {
@@ -204,8 +303,8 @@
   }
 
   document.getElementById("reload").addEventListener("click", loadCart);
-  renderSession();
-  loadCart();
+  checkoutBtn.addEventListener("click", checkout);
+  renderSession().then(loadCart);
 })();
 </script>
 </body>
