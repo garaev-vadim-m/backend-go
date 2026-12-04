@@ -104,7 +104,7 @@ func UpdateRule(db *sql.DB, id int, name string, code string) (*Rule, error) {
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("rule with id %d not found", id)
+			return nil, fmt.Errorf("rule %d: %w", id, errs.ErrNotFound)
 		}
 		return nil, err
 	}

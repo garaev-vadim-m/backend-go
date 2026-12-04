@@ -139,7 +139,7 @@ func UpdateProduct(db *sql.DB, id int, name string, description *string, statusI
 	p, err := scanProduct(db.QueryRow(query, name, description, statusId, price, stock, id))
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("product with id %d not found", id)
+			return nil, fmt.Errorf("product %d: %w", id, errs.ErrNotFound)
 		}
 		return nil, err
 	}

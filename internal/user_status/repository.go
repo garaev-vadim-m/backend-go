@@ -122,7 +122,7 @@ func UpdateStatus(db *sql.DB, id int, name string, code string) (*UserStatus, er
 
 	if err != nil {
 		if err == sql.ErrNoRows {
-			return nil, fmt.Errorf("user status with id %d not found", id)
+			return nil, fmt.Errorf("user status %d: %w", id, errs.ErrNotFound)
 		}
 		return nil, err
 	}
