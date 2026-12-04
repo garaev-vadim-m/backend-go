@@ -144,10 +144,10 @@ LEFT JOIN status st ON st.id = p.status_id
 
 ## Чек-лист
 
-- [ ] драйвер подключён через `_ "github.com/lib/pq"`
-- [ ] параметры передаём через `$1`, `$2`, а не склейкой строк
-- [ ] `defer rows.Close()` после `Query`
-- [ ] после цикла проверяем `rows.Err()`
-- [ ] `sql.ErrNoRows` превращаем в `errs.ErrNotFound`
-- [ ] для NULL-колонок используем `sql.Null*` и проверяем `.Valid`
-- [ ] INSERT/UPDATE с JOIN делаем через CTE + `RETURNING`
+- [x] драйвер подключён через `_ "github.com/lib/pq"`
+- [x] параметры передаём через `$1`, `$2`, а не склейкой строк
+- [x] `defer rows.Close()` после `Query`
+- [x] после цикла проверяем `rows.Err()`
+- [x] `sql.ErrNoRows` превращаем в `errs.ErrNotFound`
+- [x] для NULL-колонок используем `sql.Null*` и проверяем `.Valid`
+- [x] INSERT/UPDATE с JOIN делаем через CTE + `RETURNING`

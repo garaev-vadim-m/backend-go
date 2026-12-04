@@ -4,7 +4,7 @@
 
 ```go
 fmt.Println("Server running on :8080")
-if err := http.ListenAndServe(":8080", corsMiddleware(mux)); err != nil {
+if err := http.ListenAndServe(":8080", corsMiddleware(parseOrigins(os.Getenv("CORS_ORIGINS")), mux)); err != nil {
     panic(err)
 }
 ```
@@ -86,9 +86,9 @@ return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 Middleware — обёртка над обработчиком:
 
 ```go
-func corsMiddleware(next http.Handler) http.Handler {
+func corsMiddleware(allowed map[string]bool, next http.Handler) http.Handler {
     return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-        // что-то до
+        // что-то до: CORS-заголовки и preflight OPTIONS
         next.ServeHTTP(w, r)
         // что-то после
     })
@@ -143,11 +143,12 @@ if r.Method == http.MethodOptions {
 |-----|-----------------------------------------|
 | 200 | успешный `GET` / `PUT` и `/user/login`  |
 | 201 | создание (`POST .../create`, `/user/register`) |
-| 204 | удаление (`DELETE`), `/user/logout`     |
-| 400 | битый JSON, отсутствует `id`/`name`, слабый пароль |
-| 401 | неверные учётные данные или нет токена  |
-| 404 | сущность не найдена (`errs.ErrNotFound`)|
-| 409 | email уже зарегистрирован               |
+| 204 | удаление (`DELETE`), `/user/logout`, `POST /cart/items`, `DELETE /cart/items` |
+| 400 | битый JSON, отсутствует `id`/`name`, слабый пароль, пустая корзина, нет `Idempotency-Key` |
+| 401 | неверные учётные данные или нет сессии  |
+| 403 | у пользователя нет роли `admin`         |
+| 404 | сущность не найдена (`errs.ErrNotFound`), позиции нет в корзине |
+| 409 | email уже зарегистрирован, товар закончился при checkout |
 | 500 | внутренняя ошибка сервера               |
 
 ## Хелперы httpx
@@ -164,9 +165,9 @@ httpx.WriteError(w, http.StatusNotFound, err)      // {"error": "..."}
 
 ## Чек-лист
 
-- [ ] маршруты зарегистрированы как `"МЕТОД /путь"`
-- [ ] обработчики — методы на `*Handler`, создаются через `NewHandler`
-- [ ] `Content-Type: application/json` выставляется в `httpx.WriteJSON`
-- [ ] middleware вызывается как `corsMiddleware(mux)`
-- [ ] preflight `OPTIONS` отвечает `204`
-- [ ] коды ответов соответствуют таблице выше
+- [x] маршруты зарегистрированы как `"МЕТОД /путь"`
+- [x] обработчики — методы на `*Handler`, создаются через `NewHandler`
+- [x] `Content-Type: application/json` выставляется в `httpx.WriteJSON`
+- [x] middleware вызывается как `corsMiddleware(allowed, mux)`
+- [x] preflight `OPTIONS` отвечает `204`
+- [x] коды ответов соответствуют таблице выше

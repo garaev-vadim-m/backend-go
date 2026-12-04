@@ -96,8 +96,8 @@ type CreateUserRequest struct {
 
 ## Чек-лист
 
-- [ ] у полей модели есть теги `json:"..."`
-- [ ] декодируем через `json.NewDecoder(r.Body).Decode(&req)`
-- [ ] отвечаем через `httpx.WriteJSON` / `httpx.WriteError`
-- [ ] необязательные поля — указатели (`*string`, `*int`)
-- [ ] для записи и чтения используются разные структуры
+- [x] у полей модели есть теги `json:"..."`
+- [x] декодируем через `json.NewDecoder(r.Body).Decode(&req)`
+- [x] отвечаем через `httpx.WriteJSON` / `httpx.WriteError`
+- [x] необязательные поля — указатели (`*string`, `*int`)
+- [x] для записи и чтения используются разные структуры
