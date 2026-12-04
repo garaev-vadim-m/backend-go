@@ -7,11 +7,12 @@ REST API на Go с PostgreSQL и четырьмя статическими ст
 (`cart.html`) и админ-панель (`admin_panel.html`). Страницы встроены в бинарник
 через `go:embed web` и
 раздаются тем же сервером, что и API. API реализует CRUD для пяти сущностей,
-аутентификацию на серверных сессиях и базовые ручки корзины/заказов
+аутентификацию на серверных сессиях и ручки корзины/заказов
 (`GET /cart`, `POST /cart/items`, `DELETE /cart/items`, `POST /order/checkout`).
-Витрина позволяет добавить товар в корзину, посмотреть её на отдельной странице
-и удалить позицию; изменение количества, очистка корзины и оформление заказа
-через UI пока не реализованы.
+Корзина работает и для анонима (`HttpOnly`-кука `cart_id`), при входе она
+переносится в корзину пользователя. Витрина показывает цену/остаток, умеет
+пагинацию, добавление в корзину, просмотр и удаление позиций; изменение
+количества, очистка корзины и оформление заказа через UI пока не реализованы.
 
 - API и страницы: `http://localhost:8080`
 - Статика: `web/index.html`, `web/auth.html`, `web/cart.html`, `web/admin_panel.html`
@@ -32,6 +33,7 @@ REST API на Go с PostgreSQL и четырьмя статическими ст
 | БД          | PostgreSQL 15                      |
 | Драйвер БД  | `github.com/lib/pq`                |
 | Миграции    | `github.com/golang-migrate/migrate/v4` (SQL в `embed.FS`) |
+| Redis       | `redis:7-alpine` в compose (`appendonly`); Go-код пока не использует |
 | Пароли      | `golang.org/x/crypto/bcrypt`       |
 | Контейнеры  | Docker, Docker Compose             |
 | Фронтенд    | HTML + vanilla JS (без сборки)     |
@@ -46,16 +48,16 @@ main.go
    └─ HomeHandler / HealthHandler
 
 internal/
-   ├─ httpx/                ParseID, ParseInt, WriteJSON, WriteError
-   ├─ errs/                 ErrNotFound, ErrUnauthorized
+   ├─ httpx/                ParseID, ParseInt, ParsePage, WriteJSON, WriteError
+   ├─ errs/                 ErrNotFound, ErrUnauthorized, ErrEmptyCart, ErrOutOfStock
    ├─ auth/                 HashPassword, CheckPassword, HashOptional, ValidatePassword
-   ├─ middleware/           Auth.Require, Auth.RequireRole, IdentityFromContext
+   ├─ middleware/           Auth.Require, Auth.Optional, Auth.RequireRole, IdentityFromContext
     ├─ session/              Create, Validate, Renew, Revoke (SHA-256 токенов в БД)
     ├─ database/
     │    ├─ database.go      подключение с retry
-    │    ├─ migrations.go    golang-migrate + migrations/*.sql (15 версий)
-    │    └─ seed.go          роли admin/user и технический пользователь
-     ├─ cart/                корзина: добавление, просмотр, удаление позиции
+    │    ├─ migrations.go    golang-migrate + migrations/*.sql (16 версий)
+    │    └─ seed.go          роли admin/user, техпользователь, демо-товары
+     ├─ cart/                корзина: AddItem, GetCart, RemoveItem, MergeAnon, cookie
     ├─ order/               checkout: транзакция, остатки, идемпотентность
     └─ <entity>/
         ├─ models.go        структуры запроса/ответа
@@ -85,8 +87,8 @@ backend-go/
 │  └─ admin_panel.html     CRUD-панель (+ /health)
 ├─ internal/
 │  ├─ auth/                bcrypt и валидация пароля
-│  ├─ cart/                корзина: AddItem, GetCart, RemoveItem
-│  ├─ database/            InitDB, CloseDB, RunMigrations, SeedAdmin, migrations/
+│  ├─ cart/                корзина: AddItem, GetCart, RemoveItem, MergeAnon, cookie
+│  ├─ database/            InitDB, CloseDB, RunMigrations, SeedAdmin, SeedProducts, migrations/
 │  ├─ order/               оформление заказа: Checkout
 │  ├─ errs/                общие ошибки
 │  ├─ httpx/               HTTP/JSON-хелперы
@@ -116,7 +118,7 @@ backend-go/
 | Статус товара       | `status`      | справочник                                    |
 | Товар               | `products`    | `status_id → status`; есть `price`, `stock`   |
 | Сессия              | `sessions`    | `user_id → users` (не CRUD-сущность)          |
-| Корзина             | `carts`       | `user_id → users` (одна на пользователя)      |
+| Корзина             | `carts`       | `user_id → users` (одна на пользователя) или `anon_id` для гостя |
 | Позиция корзины     | `cart_items`  | `cart_id → carts`, `product_id → products`    |
 | Заказ               | `orders`      | `user_id → users`, `idempotency_key`          |
 | Позиция заказа      | `order_items` | `order_id → orders`, `product_id → products`  |
@@ -167,19 +169,22 @@ backend-go/
 | POST   | `/product/create`         | создать товар                               |
 | PUT    | `/product/update?id=`     | обновить товар                              |
 | DELETE | `/product/delete?id=`     | удалить товар                               |
-| GET    | `/cart`                   | текущая корзина (авторизованным)             |
-| POST   | `/cart/items`             | добавить товар в корзину (авторизованным)    |
-| DELETE | `/cart/items?product_id=` | удалить позицию из корзины (авторизованным)  |
-| POST   | `/order/checkout`         | оформить заказ, нужен `Idempotency-Key`      |
+| GET    | `/cart`                   | текущая корзина (авторизованный или гость)  |
+| POST   | `/cart/items`             | добавить товар (авторизованный или гость)    |
+| DELETE | `/cart/items?product_id=` | удалить позицию (авторизованный или гость)   |
+| POST   | `/order/checkout`         | оформить заказ, нужен `Idempotency-Key` и вход |
 
 Публичны `/products`, `/product?id=`, `/statuses`, `/status?id=`, `/rules`,
 `/rule?id=`, `/user-statuses`, `/user-status?id=`. `GET /users` требует роли
 `admin`; `GET /user?id=` и `GET /user/me` требуют авторизацию, при этом
 не-админ видит только себя. Создание/обновление/удаление любой сущности — только
-`admin`. `GET /cart`, `POST /cart/items`, `DELETE /cart/items` и
-`POST /order/checkout` требуют авторизацию.
+`admin`. `GET /cart`, `POST /cart/items`, `DELETE /cart/items` работают для
+авторизованного и для гостя (`Auth.Optional` + `HttpOnly`-кука `cart_id`);
+`POST /order/checkout` требует авторизацию.
 Токен берётся из куки `session` или заголовка
 `Authorization: Bearer <токен>`; `/user/logout` читает только куку.
+При входе гостевая корзина переносится в пользовательскую (`cart.MergeAnon`),
+кука `cart_id` очищается, а ответ login содержит `cart_adjusted`.
 
 Коды ответов: `200` — `GET`/`PUT` и login, `201` — create и register, `204` —
 delete и logout, `400` — неверный JSON/`id`/обязательные поля/слабый пароль,
@@ -188,10 +193,12 @@ delete и logout, `400` — неверный JSON/`id`/обязательные 
 зарегистрирован при register, `500` — внутренняя ошибка. `POST /order/checkout` отдаёт `201` при создании
 заказа и `200` при повторе с тем же `Idempotency-Key`; `400` — пустая корзина,
 `409` — товар закончился. `GET /cart` отдаёт `200` с полями `items` (пустой
-массив для пустой корзины) и `total`; `POST /cart/items` отвечает `200` без тела,
-`DELETE /cart/items` — `204` (`404`, если позиции нет). Ошибки
-отдаются в формате `{"error": "..."}` (кроме текстовых ответов `/health` и
-списков при ошибке БД).
+массив для пустой корзины) и `total`; `POST /cart/items` и
+`DELETE /cart/items` отвечают `204` (`404`, если товара/позиции нет).
+`GET /products` поддерживает `?limit=&offset=` (по умолчанию 20, максимум 100),
+`GET /products/count` отдаёт `{"count": N}`. Ошибки
+отдаются в формате `{"error": "..."}` (кроме текстового `/health` и списков
+`/users`, `/statuses`, `/rules`, `/user-statuses` при ошибке БД).
 
 Ответ товара (`GET /products`, `GET /product?id=`, create/update) содержит
 `id`, `name`, `description`, `status` и поля `price` / `stock`. `price` — строка
@@ -210,16 +217,19 @@ delete и logout, `400` — неверный JSON/`id`/обязательные 
 ### Готовность витрины к корзине и заказам
 
 В `web/index.html` у каждой карточки есть кнопка «В корзину» (`POST /cart/items`),
-а в шапке — переход на `web/cart.html`. Страница корзины получает `GET /cart`
-и показывает товары, цену, количество, сумму по позиции и итог;
-неавторизованный пользователь направляется на `auth.html`. Кнопка «Удалить»
+работает пагинация из `GET /products/count` и `GET /products?limit=&offset=`, а
+в шапке — переход на `web/cart.html`. Страница корзины получает `GET /cart`
+и показывает товары, цену, количество, сумму по позиции и итог; она работает и
+для анонима по куке `cart_id`. Кнопка «Удалить»
 вызывает `DELETE /cart/items?product_id=`; изменить количество или очистить
 корзину пока нельзя: бэкенд не реализовал `PUT /cart/items` и `DELETE /cart`.
 Поля `price` /
-`stock` уже приходят в ответах `/products` и `/product?id=` и редактируются в
-админ-панели, карточки витрины показывают цену и остаток, а корзина берёт цену
-из `GET /cart`. Оформление заказа в UI не подключено: для `POST /order/checkout` нужен заголовок
-`Idempotency-Key`. Оставшиеся пункты — в `docs/project/tasks.md` (E2, E3, E6) и
+`stock` приходят в ответах `/products` и `/product?id=`, редактируются в
+админ-панели, показываются в карточках витрины, а корзина берёт цену
+из `GET /cart`. При входе с непустой гостевой корзиной `auth.html` показывает,
+сколько позиций скорректировано по остатку (`cart_adjusted`). Оформление заказа
+в UI не подключено: для `POST /order/checkout` нужен заголовок
+`Idempotency-Key`. Оставшиеся пункты — в `docs/project/tasks.md` (E3, E4, E5, E6) и
 `docs/project/implemented.md`.
 
 Формат ответа пользователя (статус и роль развёрнуты, `null` если не назначены;
@@ -252,12 +262,14 @@ delete и logout, `400` — неверный JSON/`id`/обязательные 
 | `ADMIN_EMAIL`    | `email@email`         | email технического админа      |
 | `ADMIN_PASSWORD` | `1235`                | пароль технического админа     |
 | `ADMIN_NAME`     | `tech`                | имя технического админа        |
-| `COOKIE_SECURE`  | `false`               | флаг `Secure` для куки `session` |
+| `COOKIE_SECURE`  | `false`               | флаг `Secure` для куки `session` и `cart_id` |
 | `CORS_ORIGINS`   | пусто                 | разрешённые origin через запятую |
+| `REDIS_ADDR`     | —                     | адрес Redis в compose; приложением пока не читается |
 
-При старте приложение применяет миграции и через `SeedAdmin` создаёт роли
-`admin`/`user` и технического пользователя с bcrypt-хешем пароля. Если пароль
-в БД отличается от `ADMIN_PASSWORD`, он перезаписывается.
+При старте приложение применяет миграции, через `SeedAdmin` создаёт роли
+`admin`/`user` и технического пользователя с bcrypt-хешем пароля (если пароль
+в БД отличается от `ADMIN_PASSWORD`, он перезаписывается), а `SeedProducts`
+добавляет демонстрационные товары, если их ещё нет.
 
 ## Запуск
 
