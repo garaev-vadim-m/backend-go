@@ -14,8 +14,9 @@ rules       (id, name, code) ─┘         status_id FK, rule_id FK,
                                           ├─ sessions (id, user_id FK,
                                           │   token_hash UQ, created_at,
                                           │   expires_at, revoked_at)
-                                          ├─ carts (id, user_id FK/UQ,
-                                          │   created_at, updated_at)
+                                          ├─ carts (id, user_id FK/UQ NULL,
+                                          │   anon_id UQ NULL, created_at,
+                                          │   updated_at; CHECK есть владелец)
                                           │    └─ cart_items (cart_id FK,
                                           │         product_id FK, quantity)
                                           └─ orders (id, user_id FK, status,
@@ -39,7 +40,7 @@ status (id, name, code) ─ products (id, name, description, status_id FK,
 | `users`        | `rule_id`   | `rules`       | по умолчанию (`NO ACTION`) |
 | `products`     | `status_id` | `status`      | по умолчанию (`NO ACTION`) |
 | `sessions`     | `user_id`   | `users`       | `ON DELETE CASCADE`        |
-| `carts`        | `user_id`   | `users`       | `ON DELETE CASCADE`, `UNIQUE` |
+| `carts`        | `user_id`   | `users`       | `ON DELETE CASCADE`, `UNIQUE`, nullable (гостевая корзина использует `anon_id`) |
 | `cart_items`   | `cart_id`   | `carts`       | `ON DELETE CASCADE`        |
 | `cart_items`   | `product_id`| `products`    | `ON DELETE CASCADE`        |
 | `orders`       | `user_id`   | `users`       | по умолчанию (`NO ACTION`) |
@@ -50,6 +51,13 @@ status (id, name, code) ─ products (id, name, description, status_id FK,
 повторное добавление товара увеличивает `quantity`. `orders` имеет уникальную
 пару `(user_id, idempotency_key)` — повторный checkout с тем же ключом возвращает
 уже существующий заказ вместо создания нового.
+
+`carts` обслуживает два вида владельцев: авторизованного (`user_id`, `UNIQUE`)
+и гостя (`anon_id VARCHAR(64)`, `UNIQUE`, приходит из `HttpOnly`-куки
+`cart_id`). CHECK `carts_owner_check` требует, чтобы был задан хотя бы один
+владелец (миграция 000016). При входе `cart.MergeAnon` переносит позиции
+гостевой корзины в пользовательскую с ограничением по `stock` и удаляет
+гостевую строку.
 
 Обратите внимание: у пользователя статус берётся из `user_status`, а у продукта — из `status`.
 
@@ -63,7 +71,7 @@ status (id, name, code) ─ products (id, name, description, status_id FK,
 | `users`       | `id` (PK), `name`, `surname` (nullable), `female` (nullable), `email` (nullable, UNIQUE), `password` (nullable, bcrypt), `status_id` (FK), `rule_id` (FK), `created_at`, `updated_at` |
 | `products`    | `id` (PK), `name`, `description` (nullable), `status_id` (FK), `price` (NUMERIC(10,2), ≥ 0), `stock` (INTEGER, ≥ 0) |
 | `sessions`    | `id` (PK), `user_id` (FK, NOT NULL), `token_hash` (UNIQUE), `created_at`, `expires_at`, `revoked_at` (nullable) |
-| `carts`       | `id` (PK), `user_id` (FK, UNIQUE), `created_at`, `updated_at` |
+| `carts`       | `id` (PK), `user_id` (FK, UNIQUE, nullable), `anon_id` (VARCHAR(64), UNIQUE, nullable), `created_at`, `updated_at`; CHECK — задан `user_id` или `anon_id` |
 | `cart_items`  | `cart_id` (PK/FK), `product_id` (PK/FK), `quantity` (> 0)        |
 | `orders`      | `id` (PK), `user_id` (FK), `status`, `total` (NUMERIC(10,2)), `idempotency_key` (VARCHAR(64), UNIQUE с `user_id`), `created_at` |
 | `order_items` | `order_id` (PK/FK), `product_id` (PK/FK), `quantity` (> 0), `price` (NUMERIC(10,2), снимок) |
@@ -93,10 +101,11 @@ status (id, name, code) ─ products (id, name, description, status_id FK,
 со значением по умолчанию `0`. При оформлении заказа `stock` списывается в той же
 транзакции, а `price` копируется в `order_items.price` — снимок цены на момент
 покупки. `orders.total` считается БД как `SUM(quantity * price)` по позициям
-заказа. `POST /cart/items` создаёт корзину при необходимости и увеличивает
-`quantity` для уже существующей позиции; `DELETE /cart/items?product_id=` удаляет
-одну позицию пользователя по `product_id`; `POST /order/checkout` очищает
-`cart_items`, но саму корзину оставляет.
+заказа. `POST /cart/items` создаёт корзину при необходимости (для гостя — с
+`anon_id` из куки `cart_id`) и увеличивает `quantity` для уже существующей
+позиции; `DELETE /cart/items?product_id=` удаляет одну позицию владельца по
+`product_id`; `POST /order/checkout` очищает `cart_items`, но саму корзину
+оставляет. При входе гостевые позиции сливаются в пользовательскую корзину.
 
 ## Миграции
 
@@ -122,11 +131,12 @@ status (id, name, code) ─ products (id, name, description, status_id FK,
 | 000013 | `000013_add_price_to_products.up.sql`   | `products.price`                        |
 | 000014 | `000014_create_carts.up.sql`            | `carts`, `cart_items`                   |
 | 000015 | `000015_create_orders.up.sql`           | `products.stock`, `orders`, `order_items` |
+| 000016 | `000016_add_anonymous_cart.up.sql`      | `carts.anon_id`, CHECK владельца          |
 
 Порядок важен: сначала таблицы без зависимостей, потом `users`, `products` и
 `sessions`, которые ссылаются на них через `REFERENCES`; затем цена товаров,
-корзина и заказы. Для миграций 000006–000015 есть `.down.sql`; у 000001–000005
-down-файлов пока нет.
+корзина, заказы и анонимная корзина. Для миграций 000006–000016 есть
+`.down.sql`; у 000001–000005 down-файлов пока нет.
 
 Роли `admin`/`user` и технический пользователь создаются не миграцией, а
 `database.SeedAdmin()` при каждом старте приложения.
@@ -156,5 +166,6 @@ down-файлов пока нет.
 - [x] таблицы-справочники создаются раньше зависимых
 - [x] связи описаны через `REFERENCES`
 - [x] nullable-колонки в Go представлены указателями или `sql.Null*`
-- [x] текстовое описание соответствует SQL-миграциям 000001–000015
-- [ ] `docs/ERD.png` обновить под корзину и заказы (сейчас только базовые таблицы)
+- [x] текстовое описание соответствует SQL-миграциям 000001–000016
+- [ ] `docs/ERD.png` обновить под корзину, заказы и `carts.anon_id`
+      (сейчас только базовые таблицы)
