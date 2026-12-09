@@ -2,10 +2,13 @@ package product
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/status"
+
+	"github.com/lib/pq"
 )
 
 // Общие части SELECT: колонки и JOIN в одном месте.
@@ -17,6 +20,8 @@ const productColumns = `
 
 const productJoins = `
 	LEFT JOIN status st ON st.id = p.status_id`
+
+const orderItemsProductFK = "order_items_product_id_fkey"
 
 type scanner interface {
 	Scan(dest ...any) error
@@ -148,22 +153,21 @@ func UpdateProduct(db *sql.DB, id int, name string, description *string, statusI
 }
 
 func DeleteProduct(db *sql.DB, id int) error {
-	query := `DELETE FROM products WHERE id = $1`
-
-	result, err := db.Exec(query, id)
+	result, err := db.Exec(`DELETE FROM products WHERE id = $1`, id)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" && pqErr.Constraint == orderItemsProductFK {
+			return fmt.Errorf("product %d: %w", id, errs.ErrInUse)
+		}
 		return err
 	}
 
 	rowsAffected, err := result.RowsAffected()
-
 	if err != nil {
 		return err
 	}
-
 	if rowsAffected == 0 {
 		return fmt.Errorf("product %d: %w", id, errs.ErrNotFound)
 	}
-
 	return nil
 }

@@ -12,3 +12,5 @@ var (
 	ErrOutOfStock = errors.New("out of stock")
 	ErrEmptyCart  = errors.New("cart is empty")
 )
+
+var ErrInUse = errors.New("resource is in use")

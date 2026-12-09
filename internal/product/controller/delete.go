@@ -17,9 +17,13 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = product.DeleteProduct(h.db, id); err != nil {
+	if err := product.DeleteProduct(h.db, id); err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
 			httpx.WriteError(w, http.StatusNotFound, err)
+			return
+		}
+		if errors.Is(err, errs.ErrInUse) {
+			httpx.WriteError(w, http.StatusConflict, errors.New("product is used in orders and cannot be deleted"))
 			return
 		}
 		log.Printf("product delete: %v", err)
