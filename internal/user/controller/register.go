@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log"
 	"net/http"
+	"strings"
 
 	"github.com/lib/pq"
 
@@ -28,10 +29,13 @@ type registerRequest struct {
 
 func (h *Handler) Register(w http.ResponseWriter, r *http.Request) {
 	var req registerRequest
+
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
+
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	if req.Name == "" || req.Email == "" {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("name and email are required"))

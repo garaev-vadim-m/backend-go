@@ -183,7 +183,7 @@ func GetUserPasswordByEmail(db *sql.DB, email string) (int, string, error) {
 	var id int
 	var pwd sql.NullString
 
-	err := db.QueryRow(`SELECT id, password FROM users WHERE email = $1`, email).Scan(&id, &pwd)
+	err := db.QueryRow(`SELECT id, password FROM users WHERE lower(email) = lower($1)`, email).Scan(&id, &pwd)
 	if err == sql.ErrNoRows || (err == nil && !pwd.Valid) {
 		return 0, "", fmt.Errorf("user %s: %w", email, errs.ErrNotFound)
 	}

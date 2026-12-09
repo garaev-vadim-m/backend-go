@@ -10,6 +10,7 @@ import (
 	"hello-go-backend/internal/user"
 	"log"
 	"net/http"
+	"strings"
 )
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -42,7 +43,15 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	u, err := user.UpdateUser(h.db, id, req.Name, req.Surname, req.Female, req.Email, passwordHash, req.StatusID, req.RuleID)
+	var email *string
+	if req.Email != nil {
+		normalized := strings.ToLower(strings.TrimSpace(*req.Email))
+		if normalized != "" {
+			email = &normalized
+		}
+	}
+
+	u, err := user.UpdateUser(h.db, id, req.Name, req.Surname, req.Female, email, passwordHash, req.StatusID, req.RuleID)
 	if err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
 			httpx.WriteError(w, http.StatusNotFound, err)

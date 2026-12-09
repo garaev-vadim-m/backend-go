@@ -12,6 +12,7 @@ import (
 	"hello-go-backend/internal/user"
 	"log"
 	"net/http"
+	"strings"
 )
 
 // dummyHash считается один раз при старте. Нужен, чтобы ветка «нет пользователя»
@@ -35,6 +36,8 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
+
+	req.Email = strings.ToLower(strings.TrimSpace(req.Email))
 
 	if req.Email == "" || req.Password == "" {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("email and password are required"))
