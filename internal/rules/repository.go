@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"hello-go-backend/internal/errs"
+
+	"github.com/lib/pq"
 )
 
 func GetAllRules(db *sql.DB) ([]*Rule, error) {
@@ -94,12 +96,12 @@ func UpdateRule(db *sql.DB, id int, name string, code string) (*Rule, error) {
 	RETURNING id, name, code
 	`
 
-	rules := &Rule{}
+	rule := &Rule{}
 
 	err := db.QueryRow(query, name, code, id).Scan(
-		&rules.ID,
-		&rules.Name,
-		&rules.Code,
+		&rule.ID,
+		&rule.Name,
+		&rule.Code,
 	)
 
 	if err != nil {
@@ -109,14 +111,16 @@ func UpdateRule(db *sql.DB, id int, name string, code string) (*Rule, error) {
 		return nil, err
 	}
 
-	return rules, nil
+	return rule, nil
 }
 
 func DeleteRule(db *sql.DB, id int) error {
-	query := `DELETE FROM rules WHERE id = $1`
-
-	result, err := db.Exec(query, id)
+	result, err := db.Exec(`DELETE FROM rules WHERE id = $1`, id)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+			return fmt.Errorf("rules %d: %w", id, errs.ErrInUse)
+		}
 		return err
 	}
 

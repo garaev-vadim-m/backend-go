@@ -1,11 +1,8 @@
 package controller
 
 import (
-	"errors"
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/rules"
-	"log"
 	"net/http"
 )
 
@@ -18,12 +15,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 
 	st, err := rules.GetRule(h.db, id)
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("rule get: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "rules get", err)
 		return
 	}
 
