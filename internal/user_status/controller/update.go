@@ -4,10 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	userstatus "hello-go-backend/internal/user_status"
-	"log"
 	"net/http"
 )
 
@@ -32,12 +30,7 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	st, err := userstatus.UpdateStatus(h.db, id, req.Name, req.Code)
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("user status update: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "user status update", err)
 		return
 	}
 
