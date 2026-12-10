@@ -2,8 +2,11 @@ package status
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"hello-go-backend/internal/errs"
+
+	"github.com/lib/pq"
 )
 
 func GetAllStatus(db *sql.DB) ([]*Status, error) {
@@ -84,20 +87,19 @@ func CreateStatus(db *sql.DB, name string, code string) (*Status, error) {
 }
 
 func DeleteStatus(db *sql.DB, id int) error {
-	query := `DELETE FROM status WHERE id = $1`
-
-	result, err := db.Exec(query, id)
-
+	result, err := db.Exec(`DELETE FROM status WHERE id = $1`, id)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+			return fmt.Errorf("status %d: %w", id, errs.ErrInUse)
+		}
 		return err
 	}
 
 	rowsAffected, err := result.RowsAffected()
-
 	if err != nil {
 		return err
 	}
-
 	if rowsAffected == 0 {
 		return fmt.Errorf("status %d: %w", id, errs.ErrNotFound)
 	}

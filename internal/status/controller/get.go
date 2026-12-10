@@ -1,11 +1,8 @@
 package controller
 
 import (
-	"errors"
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/status"
-	"log"
 	"net/http"
 )
 
@@ -19,12 +16,7 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 	st, err := status.GetStatus(h.db, id)
 
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("status get: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "status get", err)
 		return
 	}
 

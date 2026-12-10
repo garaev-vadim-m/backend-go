@@ -3,10 +3,10 @@ package controller
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/status"
-	"net/http"
 )
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -17,9 +17,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req status.UpdateStatusRequest
-
-	if err = json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
 	if req.Name == "" {
