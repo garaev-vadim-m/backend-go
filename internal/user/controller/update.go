@@ -5,12 +5,13 @@ import (
 	"errors"
 	"fmt"
 	"hello-go-backend/internal/auth"
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/user"
 	"log"
 	"net/http"
 	"strings"
+
+	"github.com/lib/pq"
 )
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -53,12 +54,12 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 
 	u, err := user.UpdateUser(h.db, id, req.Name, req.Surname, req.Female, email, passwordHash, req.StatusID, req.RuleID)
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+			httpx.WriteError(w, http.StatusConflict, errors.New("email already registered"))
 			return
 		}
-		log.Printf("user update: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "user update", err)
 		return
 	}
 

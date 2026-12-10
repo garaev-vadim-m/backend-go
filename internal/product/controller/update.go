@@ -3,12 +3,10 @@ package controller
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
-	"hello-go-backend/internal/errs"
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/product"
-	"log"
-	"net/http"
 )
 
 func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
@@ -19,31 +17,23 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req product.UpdateProductRequest
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
+		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
-
 	if req.Name == "" {
 		httpx.WriteError(w, http.StatusBadRequest, errors.New("name is required"))
 		return
 	}
 
-	price, err := validateProduct(req.Price, req.Stock)
-	if err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, err)
+	if req.Price == "" || req.Stock == nil {
+		httpx.WriteError(w, http.StatusBadRequest, errors.New("price and stock are required"))
 		return
 	}
 
-	p, err := product.UpdateProduct(h.db, id, req.Name, req.Description, req.StatusId, price, req.Stock)
+	p, err := product.UpdateProduct(h.db, id, req.Name, req.Description, req.StatusId, req.Price, *req.Stock)
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("product update: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "product update", err)
 		return
 	}
 
