@@ -1,11 +1,8 @@
 package controller
 
 import (
-	"errors"
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/product"
-	"log"
 	"net/http"
 )
 
@@ -18,16 +15,7 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if err := product.DeleteProduct(h.db, id); err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		if errors.Is(err, errs.ErrInUse) {
-			httpx.WriteError(w, http.StatusConflict, errors.New("product is used in orders and cannot be deleted"))
-			return
-		}
-		log.Printf("product delete: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "product delete", err)
 		return
 	}
 

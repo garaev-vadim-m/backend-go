@@ -1,8 +1,6 @@
 package controller
 
 import (
-	"errors"
-	"log"
 	"net/http"
 
 	"hello-go-backend/internal/httpx"
@@ -18,8 +16,7 @@ func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
 
 	products, err := product.GetAllProduct(h.db, page.Limit, page.Offset)
 	if err != nil {
-		log.Printf("product get all: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "product get all", err)
 		return
 	}
 
