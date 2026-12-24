@@ -4,15 +4,17 @@ import (
 	"crypto/subtle"
 	"encoding/json"
 	"errors"
+	"log"
+	"net/http"
+	"strconv"
+	"strings"
+
 	"hello-go-backend/internal/auth"
 	"hello-go-backend/internal/cart"
 	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/session"
 	"hello-go-backend/internal/user"
-	"log"
-	"net/http"
-	"strings"
 )
 
 // dummyHash считается один раз при старте. Нужен, чтобы ветка «нет пользователя»
@@ -44,11 +46,29 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	emailKey := "email:" + req.Email
+	ipKey := "ip:" + clientIP(r)
+
+	// Проверяем лимит до любой работы с паролем: заблокированный вход
+	// не должен ни сравнивать пароль, ни сообщать, что почта существует.
+	blocked, retry, err := h.loginBlocked(r.Context(), emailKey, ipKey)
+	if err != nil {
+		log.Printf("user login limit check: %v", err)
+		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		return
+	}
+	if blocked {
+		w.Header().Set("Retry-After", strconv.Itoa(int(retry.Seconds())+1))
+		httpx.WriteError(w, http.StatusTooManyRequests, errors.New("too many login attempts, try again later"))
+		return
+	}
+
 	id, stored, err := user.GetUserPasswordByEmail(h.db, req.Email)
 	if errors.Is(err, errs.ErrNotFound) {
 		// Нет пользователя или у него нет пароля. Тратим время на сравнение,
 		// чтобы ответ не различался по скорости с веткой «неверный пароль».
 		auth.CheckPassword(dummyHash, req.Password)
+		h.recordLoginFailure(r.Context(), emailKey, ipKey)
 		httpx.WriteError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
 		return
 	}
@@ -61,9 +81,12 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 	// legacy: открытые пароли до перехода на bcrypt. Удалить после миграции паролей (A2).
 	if !auth.CheckPassword(stored, req.Password) &&
 		subtle.ConstantTimeCompare([]byte(stored), []byte(req.Password)) != 1 {
+		h.recordLoginFailure(r.Context(), emailKey, ipKey)
 		httpx.WriteError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
 		return
 	}
+
+	h.resetLoginLimits(r.Context(), emailKey, ipKey)
 
 	sessToken, err := session.Create(h.db, id, session.SessionTTL)
 	if err != nil {
