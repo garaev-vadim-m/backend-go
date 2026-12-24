@@ -3,6 +3,9 @@ package cart
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
+	"hello-go-backend/internal/errs"
 )
 
 // AddItem добавляет товар в корзину, корзину создает при необходимости.
@@ -99,5 +102,47 @@ func ensureCart(ctx context.Context, q rowQuerier, o Owner) (int, error) {
 }
 
 type rowQuerier interface {
-	QueryRowContext(ctx context.Context, query string, agrs ...any) *sql.Row
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+// SetQuantity задаёт количество уже существующей позиции корзины.
+// Позиция не создаётся: если её нет, возвращается ErrNotFound.
+// Количество не больше текущего остатка товара, иначе ErrOutOfStock.
+func SetQuantity(ctx context.Context, db *sql.DB, o Owner, productID, qty int) error {
+	cond, arg := o.condition()
+
+	var stock int
+	err := db.QueryRowContext(ctx, `
+		SELECT p.stock
+		FROM carts c
+		JOIN cart_items ci ON ci.cart_id = c.id
+		JOIN products p ON p.id = ci.product_id
+		WHERE `+cond+` AND ci.product_id = $2`, arg, productID).Scan(&stock)
+	if errors.Is(err, sql.ErrNoRows) {
+		return fmt.Errorf("item %d: %w", productID, errs.ErrNotFound)
+	}
+	if err != nil {
+		return err
+	}
+	if qty > stock {
+		return fmt.Errorf("product %d: %w", productID, errs.ErrOutOfStock)
+	}
+
+	_, err = db.ExecContext(ctx, `
+		UPDATE cart_items ci SET quantity = $3
+		FROM carts c
+		WHERE ci.cart_id = c.id AND `+cond+` AND ci.product_id = $2`,
+		arg, productID, qty)
+	return err
+}
+
+// ClearCart удаляет все позиции корзины владельца. Сама корзина остаётся.
+func ClearCart(ctx context.Context, db *sql.DB, o Owner) error {
+	cond, arg := o.condition()
+
+	_, err := db.ExecContext(ctx, `
+		DELETE FROM cart_items ci
+		USING carts c
+		WHERE ci.cart_id = c.id AND `+cond, arg)
+	return err
 }

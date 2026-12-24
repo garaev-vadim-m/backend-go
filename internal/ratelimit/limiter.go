@@ -61,3 +61,16 @@ func (l *Limiter) Reset(ctx context.Context, key string) error {
 	_, err := l.db.ExecContext(ctx, `DELETE FROM login_attempts WHERE key = $1`, key)
 	return err
 }
+
+// Cleanup удаляет счётчики, окно которых истекло больше olderThan назад.
+// Счётчики — временное состояние лимитов, историей не являются.
+func (l *Limiter) Cleanup(ctx context.Context, olderThan time.Duration) (int64, error) {
+	res, err := l.db.ExecContext(ctx, `
+		DELETE FROM login_attempts
+		WHERE window_start < now() - make_interval(secs => $1)`,
+		olderThan.Seconds())
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"database/sql"
 	"embed"
 	"fmt"
@@ -15,8 +16,8 @@ import (
 	"hello-go-backend/internal/database"
 	"hello-go-backend/internal/middleware"
 	controllerProduct "hello-go-backend/internal/product/controller"
+	"hello-go-backend/internal/ratelimit"
 	controllerRules "hello-go-backend/internal/rules/controller"
-	"hello-go-backend/internal/session"
 	controllerSession "hello-go-backend/internal/session/controller"
 	controllerStatus "hello-go-backend/internal/status/controller"
 	controllerUser "hello-go-backend/internal/user/controller"
@@ -86,18 +87,19 @@ func getenvBool(key string, def bool) bool {
 	return b
 }
 
-func startSessionCleanup(db *sql.DB) {
+func startLoginAttemptsCleanup(db *sql.DB) {
+	limiter := ratelimit.New(db, 0, 0) // пороги для Cleanup не нужны
 	go func() {
 		t := time.NewTicker(time.Hour)
 		defer t.Stop()
 		for range t.C {
-			n, err := session.Cleanup(db, 30*24*time.Hour)
+			n, err := limiter.Cleanup(context.Background(), time.Hour)
 			if err != nil {
-				log.Printf("session cleanup: %v", err)
+				log.Printf("login attempts cleanup: %v", err)
 				continue
 			}
 			if n > 0 {
-				log.Printf("session cleanup: removed %d", n)
+				log.Printf("login attempts cleanup: removed %d", n)
 			}
 		}
 	}()
@@ -115,7 +117,7 @@ func main() {
 		panic(err)
 	}
 
-	startSessionCleanup(database.DB)
+	startLoginAttemptsCleanup(database.DB)
 
 	if err := database.SeedAdmin(); err != nil {
 		panic(err)
@@ -192,6 +194,8 @@ func main() {
 	mux.Handle("DELETE /cart/items", auth.Optional(http.HandlerFunc(cartHandler.RemoveItem)))
 	mux.Handle("GET /carts", auth.RequireRole("admin", http.HandlerFunc(cartHandler.AdminCarts)))
 	mux.Handle("GET /cart-items", auth.RequireRole("admin", http.HandlerFunc(cartHandler.GetItems)))
+	mux.Handle("PUT /cart/items", auth.Optional(http.HandlerFunc(cartHandler.SetQuantity)))
+	mux.Handle("DELETE /cart", auth.Optional(http.HandlerFunc(cartHandler.Clear)))
 	//END CART
 	//ORDER
 	orderHandler := controllerOrder.NewHandler(database.DB)
