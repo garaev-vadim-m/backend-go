@@ -47,6 +47,9 @@
   section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
   section h2{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:8px}
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px}
+  .controls{padding:8px 0;border-top:1px solid var(--border);border-bottom:1px solid var(--border);margin-bottom:12px}
+  .controls .grow{flex:1}
+  .page-info{font-size:12px;white-space:nowrap}
   .field{display:flex;flex-direction:column;gap:4px}
   .field label{font-size:11px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   .field input,.field select{width:150px}
@@ -144,6 +147,7 @@
       ],
       // В ответе status_id/rule_id больше нет — показываем name/code.
       columns: ["id", "name", "surname", "female", "email", "status", "rule", "created_at", "updated_at"],
+      sort: ["id", "name", "surname", "email", "created_at", "updated_at"],
       cell: (row, col) => {
         if (col === "status") return row.status ? `${row.status.name} (${row.status.code})` : "";
         if (col === "rule") return row.rule ? `${row.rule.name} (${row.rule.code})` : "";
@@ -158,6 +162,7 @@
       create: "/status/create",
       update: (id) => `/status/update?id=${encodeURIComponent(id)}`,
       remove: (id) => `/status/delete?id=${encodeURIComponent(id)}`,
+      sort: ["id", "name", "code"],
       fields: [
         { name: "name", label: "name", type: "text", required: true, maxLength: 255 },
         { name: "code", label: "code", type: "text", required: true, maxLength: 255 },
@@ -170,6 +175,7 @@
       create: "/rule/create",
       update: (id) => `/rule/update?id=${encodeURIComponent(id)}`,
       remove: (id) => `/rule/delete?id=${encodeURIComponent(id)}`,
+      sort: ["id", "name", "code"],
       fields: [
         { name: "name", label: "name", type: "text", required: true, maxLength: 255 },
         { name: "code", label: "code", type: "text", required: true, maxLength: 255 },
@@ -182,6 +188,7 @@
       create: "/user-status/create",
       update: (id) => `/user-status/update?id=${encodeURIComponent(id)}`,
       remove: (id) => `/user-status/delete?id=${encodeURIComponent(id)}`,
+      sort: ["id", "name", "code"],
       fields: [
         { name: "name", label: "name", type: "text", required: true, maxLength: 255 },
         { name: "code", label: "code", type: "text", required: true, maxLength: 255 },
@@ -189,11 +196,12 @@
     },
     products: {
       label: "Products",
-      list: "/products?limit=100",
+      list: "/products",
       get: (id) => `/product?id=${encodeURIComponent(id)}`,
       create: "/product/create",
       update: (id) => `/product/update?id=${encodeURIComponent(id)}`,
       remove: (id) => `/product/delete?id=${encodeURIComponent(id)}`,
+      sort: ["id", "name", "description", "price", "stock"],
       fields: [
         { name: "name", label: "name", type: "text", required: true, maxLength: 255 },
         { name: "description", label: "description", type: "text", maxLength: 255 },
@@ -227,6 +235,8 @@
       list: "/orders",
       get: (id) => `/order?id=${encodeURIComponent(id)}`,
       readOnly: true,
+      defaultOrder: "desc",
+      sort: ["id", "user_id", "user_name", "user_email", "status", "total", "created_at"],
       columns: ["id", "user_id", "user_name", "user_email", "status", "total", "created_at"],
       cell: (row, col) => (col === "created_at" ? formatDate(row[col]) : row[col]),
     },
@@ -234,6 +244,9 @@
       label: "Order items",
       list: "/order-items",
       readOnly: true,
+      defaultSort: "order_id",
+      defaultOrder: "desc",
+      sort: ["order_id", "product_id", "product_name", "quantity", "price", "total"],
       columns: ["order_id", "product_id", "product_name", "quantity", "price", "total"],
     },
     carts: {
@@ -242,6 +255,8 @@
       get: (id) => `/carts?id=${encodeURIComponent(id)}`,
       readOnly: true,
       adminOnly: true,
+      defaultOrder: "desc",
+      sort: ["id", "user_id", "user_name", "user_email", "anon_id", "created_at", "updated_at"],
       columns: ["id", "user_id", "user_name", "user_email", "anon_id", "created_at", "updated_at"],
       cell: (row, col) => (col === "created_at" || col === "updated_at" ? formatDate(row[col]) : row[col]),
     },
@@ -250,6 +265,9 @@
       list: "/cart-items",
       readOnly: true,
       adminOnly: true,
+      defaultSort: "cart_id",
+      defaultOrder: "desc",
+      sort: ["cart_id", "product_id", "product_name", "quantity", "price", "total"],
       columns: ["cart_id", "product_id", "product_name", "quantity", "price", "total"],
     },
     sessions: {
@@ -258,6 +276,8 @@
       get: (id) => `/sessions?id=${encodeURIComponent(id)}`,
       readOnly: true,
       adminOnly: true,
+      defaultOrder: "desc",
+      sort: ["id", "user_id", "user_name", "user_email", "token_prefix", "created_at", "expires_at", "revoked_at", "active"],
       columns: ["id", "user_id", "user_name", "user_email", "token_prefix", "created_at", "expires_at", "revoked_at", "active"],
       cell: (row, col) => {
         if (col === "created_at" || col === "expires_at" || col === "revoked_at") return formatDate(row[col]);
@@ -379,7 +399,9 @@
     } else if (res.status === 403) {
       log(`HTTP ${res.status}${message ? `: ${message}` : ""}: недостаточно прав`, "err");
     }
-    return { ok: res.ok, status: res.status, data };
+    const totalHeader = res.headers.get("X-Total-Count");
+    const total = totalHeader !== null && /^\d+$/.test(totalHeader) ? Number(totalHeader) : null;
+    return { ok: res.ok, status: res.status, data, total };
   }
 
   function responseError(status, data) {
@@ -474,6 +496,24 @@
         </div>
         <div data-detail-result class="muted" aria-live="polite">Введите существующий или несуществующий ID.</div>
       ` : ""}
+      <div class="row controls">
+        <div class="field">
+          <label>Сортировка</label>
+          <select data-sort>${(entity.sort || ["id"]).map((c) => `<option value="${esc(c)}">${esc(c)}</option>`).join("")}</select>
+        </div>
+        <div class="field">
+          <label>Порядок</label>
+          <select data-order><option value="asc">↑ возрастание</option><option value="desc">↓ убывание</option></select>
+        </div>
+        <div class="field">
+          <label>Лимит</label>
+          <select data-limit><option value="20">20</option><option value="40">40</option><option value="60">60</option></select>
+        </div>
+        <button type="button" data-prev>← Назад</button>
+        <span class="grow"></span>
+        <span class="page-info muted" data-page-info></span>
+        <button type="button" data-next>Вперёд →</button>
+      </div>
       <div data-table class="muted">Загрузка…</div>
     `;
     app.appendChild(section);
@@ -486,6 +526,34 @@
     const detailIdInput = section.querySelector("[data-detail-id]");
     const detailLoadBtn = section.querySelector("[data-detail-load]");
     const detailResult = section.querySelector("[data-detail-result]");
+    const sortSelect = section.querySelector("[data-sort]");
+    const orderSelect = section.querySelector("[data-order]");
+    const limitSelect = section.querySelector("[data-limit]");
+    const prevBtn = section.querySelector("[data-prev]");
+    const nextBtn = section.querySelector("[data-next]");
+    const pageInfo = section.querySelector("[data-page-info]");
+
+    let limit = 20;
+    let offset = 0;
+    let total = 0;
+    sortSelect.value = entity.defaultSort || "id";
+    orderSelect.value = entity.defaultOrder || "asc";
+
+    for (const el of [sortSelect, orderSelect, limitSelect]) {
+      el.addEventListener("change", () => {
+        limit = Number(limitSelect.value);
+        offset = 0;
+        load();
+      });
+    }
+    prevBtn.addEventListener("click", () => {
+      offset = Math.max(0, offset - limit);
+      load();
+    });
+    nextBtn.addEventListener("click", () => {
+      offset += limit;
+      load();
+    });
 
     if (submitBtn) submitButtons.push(submitBtn);
     if (entity.adminOnly && detailLoadBtn) {
@@ -618,18 +686,45 @@
       });
     }
 
+    function updatePageInfo(count) {
+      const from = total === 0 ? 0 : offset + 1;
+      const to = offset + count;
+      const pages = Math.max(1, Math.ceil(total / limit));
+      const page = Math.min(pages, Math.floor(offset / limit) + 1);
+      pageInfo.textContent = `${from}–${to} из ${total} · стр. ${page}/${pages}`;
+      prevBtn.disabled = offset === 0;
+      nextBtn.disabled = offset + limit >= total;
+    }
+
     async function load() {
       if (entity.adminOnly && !canManageEntities) {
         tableBox.innerHTML = `<span class="muted">Недостаточно прав для просмотра «${esc(entity.label)}»</span>`;
+        pageInfo.textContent = "";
+        prevBtn.disabled = true;
+        nextBtn.disabled = true;
         return;
       }
       // Варианты select'ов подтягиваем вместе со списком, чтобы новые
       // статусы/роли сразу были видны в выпадающих списках.
       if (!entity.readOnly) await fillSelects();
+      const params = new URLSearchParams({
+        limit: String(limit),
+        offset: String(offset),
+        sort: sortSelect.value,
+        order: orderSelect.value,
+      });
       try {
-        const { ok, status, data } = await api("GET", entity.list);
+        const { ok, status, data, total: count } = await api("GET", `${entity.list}?${params}`);
         if (!ok) throw new Error(responseError(status, data));
-        render(Array.isArray(data) ? data : []);
+        const rows = Array.isArray(data) ? data : [];
+        total = count ?? rows.length;
+        if (offset > 0 && rows.length === 0 && total > 0) {
+          offset = Math.max(0, Math.floor((total - 1) / limit) * limit);
+          await load();
+          return;
+        }
+        render(rows);
+        updatePageInfo(rows.length);
       } catch (e) {
         tableBox.innerHTML = `<span class="muted">${esc(e.message)}</span>`;
         log(`${entity.label}: ${e.message}`, "err");
