@@ -2,8 +2,10 @@ package httpx
 
 import (
 	"errors"
+	"fmt"
 	"net/http"
 	"strconv"
+	"strings"
 )
 
 const (
@@ -53,4 +55,54 @@ func ParsePage(r *http.Request) (Page, error) {
 	}
 
 	return p, nil
+}
+
+// ParseSort проверяет ?sort= и ?order= по белому списку колонок.
+// Возвращает безопасную строку для ORDER BY (ключ всегда из columns).
+func ParseSort(r *http.Request, columns map[string]string, defaultKey string) (string, error) {
+	key := r.URL.Query().Get("sort")
+	if key == "" {
+		key = defaultKey
+	}
+	expr, ok := columns[key]
+	if !ok {
+		return "", fmt.Errorf("invalid sort field: %s", key)
+	}
+
+	dir := strings.ToLower(r.URL.Query().Get("order"))
+	switch dir {
+	case "", "asc":
+		dir = "ASC"
+	case "desc":
+		dir = "DESC"
+	default:
+		return "", fmt.Errorf("invalid sort order: %s", dir)
+	}
+
+	return expr + " " + dir, nil
+}
+
+type ListQuery struct {
+	Limit   int
+	Offset  int
+	OrderBy string
+}
+
+func ParseList(r *http.Request, columns map[string]string, defaultKey string) (ListQuery, error) {
+	page, err := ParsePage(r)
+	if err != nil {
+		return ListQuery{}, err
+	}
+	orderBy, err := ParseSort(r, columns, defaultKey)
+	if err != nil {
+		return ListQuery{}, err
+	}
+	return ListQuery{Limit: page.Limit, Offset: page.Offset, OrderBy: orderBy}, nil
+}
+
+// WriteJSONWithTotal отдаёт список и общее количество строк до пагинации
+// в заголовке X-Total-Count.
+func WriteJSONWithTotal(w http.ResponseWriter, status int, v any, total int) {
+	w.Header().Set("X-Total-Count", strconv.Itoa(total))
+	WriteJSON(w, status, v)
 }

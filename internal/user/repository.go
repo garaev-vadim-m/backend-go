@@ -95,18 +95,18 @@ func GetUser(db *sql.DB, id int) (*User, error) {
 	return u, nil
 }
 
-// GetAllUsers получает всех пользователей из БД вместе со статусом и ролью.
-func GetAllUsers(db *sql.DB) ([]*User, error) {
-	query := `SELECT` + userColumns + ` FROM users u` + userJoins
+// GetAllUsers получает страницу пользователей из БД вместе со статусом и ролью.
+func GetAllUsers(db *sql.DB, limit, offset int, orderBy string) ([]*User, error) {
+	query := `SELECT` + userColumns + ` FROM users u` + userJoins +
+		` ORDER BY ` + orderBy + ` LIMIT $1 OFFSET $2`
 
-	rows, err := db.Query(query) // Query() возвращает несколько строк
+	rows, err := db.Query(query, limit, offset) // Query() возвращает несколько строк
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close() // не забываем закрыть
 
-	// Создаем слайс для результатов
-	var users []*User
+	users := make([]*User, 0, limit)
 
 	// Итерируемся по всем строкам
 	for rows.Next() {
@@ -124,6 +124,14 @@ func GetAllUsers(db *sql.DB) ([]*User, error) {
 	}
 
 	return users, nil
+}
+
+func CountUsers(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM users`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 // ordersUserFK — имя внешнего ключа orders.user_id, см. \d orders.

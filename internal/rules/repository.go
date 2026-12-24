@@ -9,10 +9,10 @@ import (
 	"github.com/lib/pq"
 )
 
-func GetAllRules(db *sql.DB) ([]*Rule, error) {
-	query := `SELECT id,name,code FROM rules`
+func GetAllRules(db *sql.DB, limit, offset int, orderBy string) ([]*Rule, error) {
+	query := `SELECT id, name, code FROM rules ORDER BY ` + orderBy + ` LIMIT $1 OFFSET $2`
 
-	rows, err := db.Query(query)
+	rows, err := db.Query(query, limit, offset)
 
 	if err != nil {
 		return nil, err
@@ -20,7 +20,7 @@ func GetAllRules(db *sql.DB) ([]*Rule, error) {
 
 	defer rows.Close()
 
-	var rules []*Rule
+	rules := make([]*Rule, 0, limit)
 
 	for rows.Next() {
 		rule := Rule{}
@@ -43,6 +43,14 @@ func GetAllRules(db *sql.DB) ([]*Rule, error) {
 	}
 
 	return rules, nil
+}
+
+func CountRules(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM rules`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetRule(db *sql.DB, id int) (*Rule, error) {

@@ -70,18 +70,19 @@ func scanAdminCartItem(s adminScanner) (*AdminCartItem, error) {
 	return i, nil
 }
 
-func GetAllCarts(db *sql.DB) ([]*AdminCart, error) {
+func GetAllCarts(db *sql.DB, limit, offset int, orderBy string) ([]*AdminCart, error) {
 	rows, err := db.Query(`
 		SELECT` + adminCartColumns + `
 		FROM carts c
 		LEFT JOIN users u ON u.id = c.user_id
-		ORDER BY c.id DESC`)
+		ORDER BY ` + orderBy + `
+		LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	carts := make([]*AdminCart, 0)
+	carts := make([]*AdminCart, 0, limit)
 	for rows.Next() {
 		c, err := scanAdminCart(rows)
 		if err != nil {
@@ -90,6 +91,14 @@ func GetAllCarts(db *sql.DB) ([]*AdminCart, error) {
 		carts = append(carts, c)
 	}
 	return carts, rows.Err()
+}
+
+func CountCarts(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM carts`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetCartByID(db *sql.DB, id int) (*AdminCart, error) {
@@ -131,19 +140,20 @@ func GetCartByID(db *sql.DB, id int) (*AdminCart, error) {
 	return c, nil
 }
 
-func GetAllCartItems(db *sql.DB) ([]*AdminCartItem, error) {
+func GetAllCartItems(db *sql.DB, limit, offset int, orderBy string) ([]*AdminCartItem, error) {
 	rows, err := db.Query(`
 		SELECT` + adminCartItemColumns + `
 		FROM cart_items ci
 		JOIN carts c ON c.id = ci.cart_id
 		JOIN products p ON p.id = ci.product_id
-		ORDER BY ci.cart_id DESC, ci.product_id`)
+		ORDER BY ` + orderBy + `
+		LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := make([]*AdminCartItem, 0)
+	items := make([]*AdminCartItem, 0, limit)
 	for rows.Next() {
 		item, err := scanAdminCartItem(rows)
 		if err != nil {
@@ -152,4 +162,12 @@ func GetAllCartItems(db *sql.DB) ([]*AdminCartItem, error) {
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func CountCartItems(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM cart_items`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }

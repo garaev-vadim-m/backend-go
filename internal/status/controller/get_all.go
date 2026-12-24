@@ -1,16 +1,35 @@
 package controller
 
 import (
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/status"
-	"net/http"
 )
 
+var statusSortColumns = map[string]string{
+	"id":   "id",
+	"name": "name, id",
+	"code": "code, id",
+}
+
 func (h *Handler) GetAll(w http.ResponseWriter, r *http.Request) {
-	statuses, err := status.GetAllStatus(h.db)
+	q, err := httpx.ParseList(r, statusSortColumns, "id")
+	if err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err)
+		return
+	}
+
+	statuses, err := status.GetAllStatus(h.db, q.Limit, q.Offset, q.OrderBy)
 	if err != nil {
 		httpx.WriteServiceError(w, "status get all", err)
 		return
 	}
-	httpx.WriteJSON(w, http.StatusOK, statuses)
+	total, err := status.CountStatus(h.db)
+	if err != nil {
+		httpx.WriteServiceError(w, "status count", err)
+		return
+	}
+
+	httpx.WriteJSONWithTotal(w, http.StatusOK, statuses, total)
 }

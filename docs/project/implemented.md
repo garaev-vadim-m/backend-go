@@ -58,8 +58,10 @@
 - [x] Полный CRUD для `user_status` — `/user-statuses`, `/user-status`, `/user-status/{create,update,delete}`
 - [x] Полный CRUD для `products` — `/products`, `/product`, `/product/{create,update,delete}`;
       ответ содержит `price` (строка) и `stock`, create/update принимают оба поля
-- [x] `GET /products` с пагинацией `?limit=&offset=` (по умолчанию 20, максимум
-      100; некорректные значения — `400`) и `GET /products/count` → `{"count": N}`
+- [x] Пагинация `?limit=&offset=` (по умолчанию 20, максимум 100; некорректные
+      значения — `400`), сортировка `?sort=&order=asc|desc` по белому списку
+      колонок и заголовок `X-Total-Count` во всех списках; `GET /products/count`
+      → `{"count": N}`
 - [x] `GET /cart` — просмотр корзины (авторизованный или аноним по куке
       `cart_id`): объект `{"items":[{product_id,name,price,quantity,total}],"total"}`,
       цена и сумма приходят строками из PostgreSQL `NUMERIC`

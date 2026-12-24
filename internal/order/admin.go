@@ -70,19 +70,20 @@ func scanOrderItem(s scanner) (*OrderItem, error) {
 	return i, nil
 }
 
-func GetAllOrders(db *sql.DB, userID *int) ([]*AdminOrder, error) {
+func GetAllOrders(db *sql.DB, userID *int, limit, offset int, orderBy string) ([]*AdminOrder, error) {
 	rows, err := db.Query(`
 		SELECT`+adminOrderColumns+`
 		FROM orders o
 		JOIN users u ON u.id = o.user_id
 		WHERE ($1::int IS NULL OR o.user_id = $1)
-		ORDER BY o.id DESC`, userID)
+		ORDER BY `+orderBy+`
+		LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	orders := make([]*AdminOrder, 0)
+	orders := make([]*AdminOrder, 0, limit)
 	for rows.Next() {
 		o, err := scanAdminOrder(rows)
 		if err != nil {
@@ -91,6 +92,17 @@ func GetAllOrders(db *sql.DB, userID *int) ([]*AdminOrder, error) {
 		orders = append(orders, o)
 	}
 	return orders, rows.Err()
+}
+
+func CountOrders(db *sql.DB, userID *int) (int, error) {
+	var count int
+	err := db.QueryRow(`
+		SELECT COUNT(*) FROM orders o
+		WHERE ($1::int IS NULL OR o.user_id = $1)`, userID).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetOrder(db *sql.DB, id int, userID *int) (*AdminOrder, error) {
@@ -132,20 +144,21 @@ func GetOrder(db *sql.DB, id int, userID *int) (*AdminOrder, error) {
 	return o, nil
 }
 
-func GetAllOrderItems(db *sql.DB, userID *int) ([]*OrderItem, error) {
+func GetAllOrderItems(db *sql.DB, userID *int, limit, offset int, orderBy string) ([]*OrderItem, error) {
 	rows, err := db.Query(`
 		SELECT`+orderItemColumns+`
 		FROM order_items oi
 		JOIN orders o ON o.id = oi.order_id
 		JOIN products p ON p.id = oi.product_id
 		WHERE ($1::int IS NULL OR o.user_id = $1)
-		ORDER BY oi.order_id DESC, oi.product_id`, userID)
+		ORDER BY `+orderBy+`
+		LIMIT $2 OFFSET $3`, userID, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	items := make([]*OrderItem, 0)
+	items := make([]*OrderItem, 0, limit)
 	for rows.Next() {
 		item, err := scanOrderItem(rows)
 		if err != nil {
@@ -154,4 +167,16 @@ func GetAllOrderItems(db *sql.DB, userID *int) ([]*OrderItem, error) {
 		items = append(items, item)
 	}
 	return items, rows.Err()
+}
+
+func CountOrderItems(db *sql.DB, userID *int) (int, error) {
+	var count int
+	err := db.QueryRow(`
+		SELECT COUNT(*) FROM order_items oi
+		JOIN orders o ON o.id = oi.order_id
+		WHERE ($1::int IS NULL OR o.user_id = $1)`, userID).Scan(&count)
+	if err != nil {
+		return 0, err
+	}
+	return count, nil
 }

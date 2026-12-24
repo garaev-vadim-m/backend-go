@@ -48,18 +48,19 @@ type scanner interface {
 	Scan(dest ...any) error
 }
 
-func GetAllSessions(db *sql.DB) ([]*AdminSession, error) {
+func GetAllSessions(db *sql.DB, limit, offset int, orderBy string) ([]*AdminSession, error) {
 	rows, err := db.Query(`
 		SELECT` + adminSessionColumns + `
 		FROM sessions s
 		JOIN users u ON u.id = s.user_id
-		ORDER BY s.id DESC`)
+		ORDER BY ` + orderBy + `
+		LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 
-	sessions := make([]*AdminSession, 0)
+	sessions := make([]*AdminSession, 0, limit)
 	for rows.Next() {
 		item, err := scanAdminSession(rows)
 		if err != nil {
@@ -68,6 +69,14 @@ func GetAllSessions(db *sql.DB) ([]*AdminSession, error) {
 		sessions = append(sessions, item)
 	}
 	return sessions, rows.Err()
+}
+
+func CountSessions(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM sessions`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetSession(db *sql.DB, id int) (*AdminSession, error) {

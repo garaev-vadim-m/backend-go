@@ -61,10 +61,10 @@ func scanProduct(s scanner) (*Product, error) {
 	return p, nil
 }
 
-// GetAllProduct возвращает страницу товаров, отсортированную по id.
-func GetAllProduct(db *sql.DB, limit, offset int) ([]*Product, error) {
+// GetAllProduct возвращает страницу товаров с заданной сортировкой.
+func GetAllProduct(db *sql.DB, limit, offset int, orderBy string) ([]*Product, error) {
 	query := `SELECT` + productColumns + ` FROM products p` + productJoins + `
-		ORDER BY p.id
+		ORDER BY ` + orderBy + `
 		LIMIT $1 OFFSET $2`
 
 	rows, err := db.Query(query, limit, offset)

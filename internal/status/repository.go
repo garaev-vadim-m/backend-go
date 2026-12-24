@@ -9,10 +9,10 @@ import (
 	"github.com/lib/pq"
 )
 
-func GetAllStatus(db *sql.DB) ([]*Status, error) {
-	query := `SELECT id, name, code FROM status`
+func GetAllStatus(db *sql.DB, limit, offset int, orderBy string) ([]*Status, error) {
+	query := `SELECT id, name, code FROM status ORDER BY ` + orderBy + ` LIMIT $1 OFFSET $2`
 
-	rows, err := db.Query(query)
+	rows, err := db.Query(query, limit, offset)
 
 	if err != nil {
 		return nil, err
@@ -20,7 +20,7 @@ func GetAllStatus(db *sql.DB) ([]*Status, error) {
 
 	defer rows.Close()
 
-	var statuses []*Status
+	statuses := make([]*Status, 0, limit)
 
 	for rows.Next() {
 		status := Status{}
@@ -43,6 +43,14 @@ func GetAllStatus(db *sql.DB) ([]*Status, error) {
 	}
 
 	return statuses, nil
+}
+
+func CountStatus(db *sql.DB) (int, error) {
+	var count int
+	if err := db.QueryRow(`SELECT COUNT(*) FROM status`).Scan(&count); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func GetStatus(db *sql.DB, id int) (*Status, error) {
