@@ -9,6 +9,8 @@ import (
 	"github.com/lib/pq"
 )
 
+const usersStatusFK = "users_status_id_fkey"
+
 func GetAllStatus(db *sql.DB, limit, offset int, orderBy string) ([]*UserStatus, error) {
 	query := `SELECT id, name, code FROM user_status ORDER BY ` + orderBy + ` LIMIT $1 OFFSET $2`
 
@@ -95,12 +97,11 @@ func CreateStatus(db *sql.DB, name string, code string) (*UserStatus, error) {
 }
 
 func DeleteStatus(db *sql.DB, id int) error {
-
 	result, err := db.Exec(`DELETE FROM user_status WHERE id = $1`, id)
 
 	if err != nil {
 		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "23503" {
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" && pqErr.Constraint == usersStatusFK {
 			return fmt.Errorf("user status %d: %w", id, errs.ErrInUse)
 		}
 		return err
