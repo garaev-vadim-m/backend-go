@@ -75,6 +75,26 @@ ADMIN_ID="$(json_id)"
 check "список пользователей без куки: 401" 401 "$BASE/users"
 
 # ---------------------------------------------------------------------------
+echo "== Лимит попыток входа =="
+PROBE_EMAIL="probe-$RUN@example.com"
+check "probe: регистрация" 201 -X POST "$BASE/user/register" \
+	-H "Content-Type: application/json" \
+	-d "{\"name\":\"Probe\",\"email\":\"$PROBE_EMAIL\",\"password\":\"longenough1\"}"
+
+for i in 1 2 3 4 5; do
+	check "неверный пароль $i: 401" 401 -X POST "$BASE/user/login" \
+		-H "Content-Type: application/json" \
+		-d "{\"email\":\"$PROBE_EMAIL\",\"password\":\"wrong-pass\"}"
+done
+
+check "шестая попытка заблокирована: 429" 429 -X POST "$BASE/user/login" \
+	-H "Content-Type: application/json" \
+	-d "{\"email\":\"$PROBE_EMAIL\",\"password\":\"wrong-pass\"}"
+check "верный пароль при блокировке тоже 429" 429 -X POST "$BASE/user/login" \
+	-H "Content-Type: application/json" \
+	-d "{\"email\":\"$PROBE_EMAIL\",\"password\":\"longenough1\"}"
+
+# ---------------------------------------------------------------------------
 echo "== Списки и валидация параметров =="
 check "сортировка неизвестного поля: 400" 400 "$BASE/user-statuses?sort=bad"
 check "лимит 0: 400" 400 "$BASE/products?limit=0"
