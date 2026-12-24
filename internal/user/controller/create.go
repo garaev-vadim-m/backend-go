@@ -3,27 +3,23 @@ package controller
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net/http"
+
 	"hello-go-backend/internal/auth"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/user"
-	"log"
-	"net/http"
-	"strings"
-
-	"github.com/lib/pq"
 )
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 	var req user.CreateUserRequest
-
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
+		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
 
-	if req.Name == "" {
-		httpx.WriteError(w, http.StatusBadRequest, errors.New("name is required"))
+	email := normalizeEmail(req.Email)
+	if err := validateUser(req.Name, email, req.StatusID, req.RuleID); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
 	if req.Password == nil || *req.Password == "" {
@@ -37,28 +33,17 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 			httpx.WriteError(w, http.StatusBadRequest, err)
 			return
 		}
-		log.Printf("user create hash: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "user create hash", err)
 		return
-	}
-
-	var email *string
-	if req.Email != nil {
-		normalized := strings.ToLower(strings.TrimSpace(*req.Email))
-		if normalized != "" {
-			email = &normalized
-		}
 	}
 
 	u, err := user.CreateUser(h.db, req.Name, req.Surname, req.Female, email, passwordHash, req.StatusID, req.RuleID)
 	if err != nil {
-		var pqErr *pq.Error
-		if errors.As(err, &pqErr) && pqErr.Code == "23505" {
+		if isDuplicate(err) {
 			httpx.WriteError(w, http.StatusConflict, errors.New("email already registered"))
 			return
 		}
-		log.Printf("user create: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "user create", err)
 		return
 	}
 
