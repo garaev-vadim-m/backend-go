@@ -199,6 +199,42 @@ check "чужой профиль для обычного: 404" 404 -b "$TMP/user
 check "свой профиль для обычного: 200" 200 -b "$TMP/user.txt" "$BASE/user?id=$USER_ID"
 
 # ---------------------------------------------------------------------------
+echo "== Изменение количества и очистка корзины =="
+check "изменить количество на 3: 204" 204 -b "$TMP/user.txt" -X PUT "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":3}"
+check "количество больше остатка: 409" 409 -b "$TMP/user.txt" -X PUT "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":6}"
+check "отрицательное количество: 400" 400 -b "$TMP/user.txt" -X PUT "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":-1}"
+
+check "товар, которого нет в корзине: создание" 201 -b "$TMP/admin.txt" -X POST "$BASE/product/create" \
+	-H "Content-Type: application/json" \
+	-d "{\"name\":\"smoke-put-$RUN\",\"price\":\"1.00\",\"stock\":10}"
+P3="$(json_id)"
+check "товара нет в корзине: 404" 404 -b "$TMP/user.txt" -X PUT "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P3,\"quantity\":1}"
+
+check "количество 0 удаляет позицию: 204" 204 -b "$TMP/user.txt" -X PUT "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":0}"
+check "корзина пуста после удаления: 200" 200 -b "$TMP/user.txt" "$BASE/cart"
+expect "позиций нет" '"items":[]'
+
+check "вернуть 2 штуки: 204" 204 -b "$TMP/user.txt" -X POST "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":2}"
+check "очистка корзины: 204" 204 -b "$TMP/user.txt" -X DELETE "$BASE/cart"
+check "после очистки корзина пуста: 200" 200 -b "$TMP/user.txt" "$BASE/cart"
+expect "корзина пустая" '"items":[]'
+check "снова 2 штуки для заказа: 204" 204 -b "$TMP/user.txt" -X POST "$BASE/cart/items" \
+	-H "Content-Type: application/json" \
+	-d "{\"product_id\":$P2,\"quantity\":2}"
+
+# ---------------------------------------------------------------------------
 echo "== Оформление заказа =="
 check "оформление: 201" 201 -b "$TMP/user.txt" -X POST "$BASE/order/checkout" \
 	-H "Idempotency-Key: smoke-$RUN-1"
