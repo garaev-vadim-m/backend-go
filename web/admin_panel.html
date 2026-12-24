@@ -29,13 +29,21 @@
   header a:hover{border-color:var(--accent);color:#fff}
   .grow{flex:1}
   input,select,button{font:inherit;color:var(--text);background:var(--panel2);border:1px solid var(--border);border-radius:6px;padding:6px 8px}
-  input:focus,select:focus{outline:2px solid var(--accent)}
+  input:focus,select:focus,button:focus-visible{outline:2px solid var(--accent)}
   button{cursor:pointer}
   button:hover{border-color:var(--accent)}
   button:disabled{cursor:not-allowed;opacity:.5}
   button.primary{background:var(--accent);border-color:var(--accent);color:#fff}
   button.danger{color:var(--danger)}
-  main{padding:18px;display:grid;gap:18px}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 240px;gap:18px;padding:18px;align-items:start}
+  .content{display:grid;gap:18px;min-width:0}
+  .sidebar{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:10px;position:sticky;top:78px;max-height:calc(100vh - 96px);overflow:auto}
+  .sidebar h2{margin:0 0 8px;font-size:11px;font-weight:500;color:var(--muted);text-transform:uppercase;letter-spacing:.08em;padding:0 8px}
+  .tabs{display:flex;flex-direction:column;gap:4px}
+  .tab{width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:6px;padding:8px 10px;display:flex;align-items:center;gap:8px}
+  .tab:hover{background:var(--panel2);border-color:var(--border)}
+  .tab.active{background:var(--panel2);border-color:var(--accent);color:#fff}
+  .tab .tag{margin-left:auto;font-size:10px;color:var(--muted);text-transform:uppercase;letter-spacing:.04em}
   section{background:var(--panel);border:1px solid var(--border);border-radius:10px;padding:14px}
   section h2{margin:0 0 10px;font-size:14px;display:flex;align-items:center;gap:8px}
   .row{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;margin-bottom:10px}
@@ -61,6 +69,12 @@
   [data-detail-result] pre{margin:6px 0 0;color:var(--text);white-space:pre-wrap}
   .session{gap:8px;color:var(--muted);font-size:12px}
   .session strong{color:var(--text);font-weight:500}
+  @media (max-width:900px){
+    .layout{grid-template-columns:1fr}
+    .sidebar{position:static;max-height:none}
+    .tabs{flex-direction:row;flex-wrap:wrap}
+    .tab{width:auto}
+  }
 </style>
 </head>
 <body>
@@ -79,7 +93,13 @@
   <a id="authLink" href="auth.html?next=/admin_panel.html">Авторизация</a>
   <button id="logout" type="button" hidden>Выйти</button>
 </header>
-<main id="app"></main>
+<div class="layout">
+  <main id="app" class="content"></main>
+  <aside class="sidebar">
+    <h2>Сущности</h2>
+    <nav id="tabs" class="tabs" role="tablist" aria-label="Сущности"></nav>
+  </aside>
+</div>
 <div id="log"></div>
 
 <script>
@@ -89,6 +109,7 @@
   const STORAGE_KEY = "hello-go-backend.apiBase";
   const DEFAULT_BASE = "";
   const AUTH_STORAGE_KEY = "hello-go-backend.auth";
+  const TAB_STORAGE_KEY = "hello-go-backend.adminTab";
 
   // Описание сущностей API. Пути и тела запросов повторяют роуты main.go.
   const ENTITIES = {
@@ -397,13 +418,27 @@
     return body;
   }
 
-  const loaders = [];
+  const tabsBox = document.getElementById("tabs");
   const app = document.getElementById("app");
+  const views = new Map();
+  let activeKey = null;
 
-  for (const entity of Object.values(ENTITIES)) {
+  for (const [key, entity] of Object.entries(ENTITIES)) {
+    const tab = document.createElement("button");
+    tab.type = "button";
+    tab.className = "tab";
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-selected", "false");
+    const tag = entity.readOnly ? "read-only" : (entity.adminOnly ? "admin" : "");
+    tab.innerHTML = `<span>${esc(entity.label)}</span>${tag ? `<span class="tag">${tag}</span>` : ""}`;
+    tab.addEventListener("click", () => activate(key));
+    tabsBox.appendChild(tab);
+
     const section = document.createElement("section");
+    section.hidden = true;
+    section.setAttribute("role", "tabpanel");
     section.innerHTML = `
-      <h2>${entity.label}
+      <h2>${esc(entity.label)}
         <button data-refresh>Обновить</button>
         <span class="grow"></span>
       </h2>
@@ -422,10 +457,10 @@
           ].filter(Boolean).join(" ");
           return `
           <div class="field">
-            <label>${f.label}</label>
+            <label>${esc(f.label)}</label>
             ${f.type === "select"
-              ? `<select name="${f.name}" ${attrs}></select>`
-              : `<input name="${f.name}" type="${f.type}" ${attrs} />`}
+              ? `<select name="${esc(f.name)}" ${attrs}></select>`
+              : `<input name="${esc(f.name)}" type="${esc(f.type)}" ${attrs} />`}
           </div>`;
         }).join("")}
         <button type="submit" class="primary" data-submit>Создать</button>
@@ -434,7 +469,7 @@
       </form>`}
       ${entity.get ? `
         <div class="row" data-detail-form>
-          <div class="field"><label>Карточка ${entity.label} по ID</label><input type="number" min="1" step="1" data-detail-id placeholder="ID" /></div>
+          <div class="field"><label>Карточка ${esc(entity.label)} по ID</label><input type="number" min="1" step="1" data-detail-id placeholder="ID" /></div>
           <button type="button" data-detail-load>Получить карточку</button>
         </div>
         <div data-detail-result class="muted" aria-live="polite">Введите существующий или несуществующий ID.</div>
@@ -651,17 +686,41 @@
       cancelBtn.addEventListener("click", resetForm);
     }
     section.querySelector("[data-refresh]").addEventListener("click", load);
-    loaders.push(load);
+    views.set(key, { section, tab, load });
   }
 
-  function reloadAll() {
-    loaders.forEach((fn) => fn());
+  function activate(key, shouldLoad = true) {
+    if (!Object.hasOwn(ENTITIES, key)) key = Object.keys(ENTITIES)[0];
+    if (location.hash.slice(1) !== key) {
+      location.hash = key;
+      return;
+    }
+    activeKey = key;
+    localStorage.setItem(TAB_STORAGE_KEY, key);
+    for (const [k, { section, tab }] of views) {
+      const active = k === key;
+      section.hidden = !active;
+      tab.classList.toggle("active", active);
+      tab.setAttribute("aria-selected", String(active));
+    }
+    if (shouldLoad) views.get(key).load();
   }
+
+  window.addEventListener("hashchange", () => activate(location.hash.slice(1)));
+
+  const initialKey = Object.hasOwn(ENTITIES, location.hash.slice(1))
+    ? location.hash.slice(1)
+    : (Object.hasOwn(ENTITIES, localStorage.getItem(TAB_STORAGE_KEY))
+      ? localStorage.getItem(TAB_STORAGE_KEY)
+      : Object.keys(ENTITIES)[0]);
+  try { history.replaceState(null, "", `#${initialKey}`); }
+  catch { location.hash = initialKey; }
+  activate(initialKey, false);
 
   document.getElementById("saveBase").addEventListener("click", () => {
     localStorage.setItem(STORAGE_KEY, apiBase());
     log(`API base = ${apiBase()}`, "ok");
-    reloadAll();
+    activate(activeKey);
   });
 
   document.getElementById("checkHealth").addEventListener("click", async () => {
@@ -706,7 +765,7 @@
       if (!authRedirecting) log(`Не удалось загрузить сессию: ${e.message}`, "err");
     }
     if (authRedirecting) return;
-    reloadAll();
+    activate(activeKey);
   })();
 })();
 </script>
