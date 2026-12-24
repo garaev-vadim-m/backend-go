@@ -3,18 +3,19 @@ package controller
 import (
 	"encoding/json"
 	"errors"
-	"fmt"
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/rules"
-	"log"
-	"net/http"
 )
 
 func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
-	var req rules.CreateRuleRequest
-
+	var req struct {
+		Name string `json:"name"`
+		Code string `json:"code"`
+	}
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		httpx.WriteError(w, http.StatusBadRequest, fmt.Errorf("invalid JSON: %w", err))
+		httpx.WriteError(w, http.StatusBadRequest, errors.New("invalid JSON"))
 		return
 	}
 
@@ -23,12 +24,11 @@ func (h *Handler) Create(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	st, err := rules.CreateRule(h.db, req.Name, req.Code)
+	rule, err := rules.CreateRule(h.db, req.Name, req.Code)
 	if err != nil {
-		log.Printf("rule create: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "rules create", err)
 		return
 	}
 
-	httpx.WriteJSON(w, http.StatusCreated, st)
+	httpx.WriteJSON(w, http.StatusCreated, rule)
 }

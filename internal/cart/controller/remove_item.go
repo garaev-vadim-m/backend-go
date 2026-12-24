@@ -2,17 +2,17 @@ package controller
 
 import (
 	"errors"
-	"hello-go-backend/internal/cart"
-	"hello-go-backend/internal/httpx"
-	"log"
 	"net/http"
 	"strconv"
+
+	"hello-go-backend/internal/cart"
+	"hello-go-backend/internal/httpx"
 )
 
 func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
 	o, found, err := h.owner(w, r, false)
 	if err != nil {
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "cart owner", err)
 		return
 	}
 	if !found {
@@ -28,11 +28,9 @@ func (h *Handler) RemoveItem(w http.ResponseWriter, r *http.Request) {
 
 	removed, err := cart.RemoveItem(r.Context(), h.db, o, productID)
 	if err != nil {
-		log.Printf("cart remove item: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "cart remove item", err)
 		return
 	}
-
 	if !removed {
 		httpx.WriteError(w, http.StatusNotFound, errors.New("item not found in cart"))
 		return
