@@ -2,12 +2,11 @@ package controller
 
 import (
 	"errors"
-	"hello-go-backend/internal/errs"
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/middleware"
 	"hello-go-backend/internal/order"
-	"log"
-	"net/http"
 )
 
 func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
@@ -28,15 +27,7 @@ func (h *Handler) Checkout(w http.ResponseWriter, r *http.Request) {
 	o, created, err := order.Checkout(r.Context(), h.db, me.ID, key)
 
 	if err != nil {
-		switch {
-		case errors.Is(err, errs.ErrEmptyCart):
-			httpx.WriteError(w, http.StatusBadRequest, err)
-		case errors.Is(err, errs.ErrOutOfStock):
-			httpx.WriteError(w, http.StatusConflict, err)
-		default:
-			log.Printf("order checkout: %v", err)
-			httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
-		}
+		httpx.WriteServiceError(w, "order checkout", err)
 		return
 	}
 
