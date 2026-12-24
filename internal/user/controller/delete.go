@@ -1,12 +1,10 @@
 package controller
 
 import (
-	"errors"
-	"hello-go-backend/internal/errs"
+	"net/http"
+
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/user"
-	"log"
-	"net/http"
 )
 
 func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
@@ -16,13 +14,8 @@ func (h *Handler) Delete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err = user.DeleteUser(h.db, id); err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("user delete: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+	if err := user.DeleteUser(h.db, id); err != nil {
+		httpx.WriteServiceError(w, "user delete", err)
 		return
 	}
 

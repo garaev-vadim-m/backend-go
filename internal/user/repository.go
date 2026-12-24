@@ -2,12 +2,17 @@ package user
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 
 	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/rules"
 	userstatus "hello-go-backend/internal/user_status"
+
+	"github.com/lib/pq"
 )
+
+const ordersUserFK = "orders_user_id_fkey"
 
 // Общие части SELECT для таблицы users: колонки и JOIN-ы вынесены в
 // константы, чтобы list/get/create/update не разъезжались по формату.
@@ -121,20 +126,22 @@ func GetAllUsers(db *sql.DB) ([]*User, error) {
 	return users, nil
 }
 
-func DeleteUser(db *sql.DB, id int) error {
-	query := `DELETE FROM users WHERE id = $1`
-	result, err := db.Exec(query, id)
+// ordersUserFK — имя внешнего ключа orders.user_id, см. \d orders.
 
+func DeleteUser(db *sql.DB, id int) error {
+	result, err := db.Exec(`DELETE FROM users WHERE id = $1`, id)
 	if err != nil {
+		var pqErr *pq.Error
+		if errors.As(err, &pqErr) && pqErr.Code == "23503" && pqErr.Constraint == ordersUserFK {
+			return fmt.Errorf("user %d: %w", id, errs.ErrInUse)
+		}
 		return err
 	}
 
 	rowsAffected, err := result.RowsAffected()
-
 	if err != nil {
 		return err
 	}
-
 	if rowsAffected == 0 {
 		return fmt.Errorf("user %d: %w", id, errs.ErrNotFound)
 	}
