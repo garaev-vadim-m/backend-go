@@ -26,8 +26,8 @@ func (h *Handler) Update(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if req.Price == "" || req.Stock == nil {
-		httpx.WriteError(w, http.StatusBadRequest, errors.New("price and stock are required"))
+	if err := validateProduct(req.Price, req.Stock); err != nil {
+		httpx.WriteError(w, http.StatusBadRequest, err)
 		return
 	}
 

@@ -16,7 +16,7 @@ type CreateProductRequest struct {
 	Description *string `json:"description"`
 	StatusId    *int    `json:"status_id"`
 	Price       string  `json:"price"`
-	Stock       int     `json:"stock"`
+	Stock       *int    `json:"stock"`
 }
 
 type UpdateProductRequest struct {
