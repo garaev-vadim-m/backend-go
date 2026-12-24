@@ -208,3 +208,9 @@ func GetUserPasswordByEmail(db *sql.DB, email string) (int, string, error) {
 
 	return id, pwd.String, nil
 }
+
+// SetPasswordHash записывает bcrypt-хеш пароля пользователя.
+func SetPasswordHash(db *sql.DB, id int, hash string) error {
+	_, err := db.Exec(`UPDATE users SET password = $1 WHERE id = $2`, hash, id)
+	return err
+}

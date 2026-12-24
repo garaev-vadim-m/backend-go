@@ -78,12 +78,27 @@ func (h *Handler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// legacy: открытые пароли до перехода на bcrypt. Удалить после миграции паролей (A2).
-	if !auth.CheckPassword(stored, req.Password) &&
-		subtle.ConstantTimeCompare([]byte(stored), []byte(req.Password)) != 1 {
-		h.recordLoginFailure(r.Context(), emailKey, ipKey)
-		httpx.WriteError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
-		return
+	// legacy: открытый пароль из старых записей. При успешном входе переведём на bcrypt.
+	legacy := false
+	if !auth.CheckPassword(stored, req.Password) {
+		if subtle.ConstantTimeCompare([]byte(stored), []byte(req.Password)) != 1 {
+			h.recordLoginFailure(r.Context(), emailKey, ipKey)
+			httpx.WriteError(w, http.StatusUnauthorized, errors.New("invalid credentials"))
+			return
+		}
+		legacy = true
+	}
+
+	h.resetLoginLimits(r.Context(), emailKey, ipKey)
+
+	if legacy {
+		// Пароль верный, но хранится открыто. Миграция не должна ломать вход:
+		// при ошибке записи логируем и продолжаем.
+		if hash, err := auth.HashPassword(req.Password); err != nil {
+			log.Printf("user login rehash: %v", err)
+		} else if err := user.SetPasswordHash(h.db, id, hash); err != nil {
+			log.Printf("user login rehash save: %v", err)
+		}
 	}
 
 	h.resetLoginLimits(r.Context(), emailKey, ipKey)
