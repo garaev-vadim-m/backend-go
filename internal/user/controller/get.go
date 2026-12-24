@@ -2,10 +2,8 @@ package controller
 
 import (
 	"errors"
-	"log"
 	"net/http"
 
-	"hello-go-backend/internal/errs"
 	"hello-go-backend/internal/httpx"
 	"hello-go-backend/internal/middleware"
 	"hello-go-backend/internal/user"
@@ -23,22 +21,17 @@ func (h *Handler) Get(w http.ResponseWriter, r *http.Request) {
 		httpx.WriteError(w, http.StatusUnauthorized, errors.New("not logged in"))
 		return
 	}
+
+	// Чужой профиль для не-админа отдаём как «не найден»: не раскрываем,
+	// что такая запись существует.
 	if me.Role != "admin" && me.ID != id {
-		//403 удобно для отладки
-		// httpx.WriteError(w, http.StatusForbidden, errors.New("forbidden"))
-		// 404 чтобы пользователь без роли admin не мог понять что пользователь вообще существует
-		httpx.WriteError(w, http.StatusNotFound, errors.New("forbidden"))
+		httpx.WriteError(w, http.StatusNotFound, errors.New("user not found"))
 		return
 	}
 
 	u, err := user.GetUser(h.db, id)
 	if err != nil {
-		if errors.Is(err, errs.ErrNotFound) {
-			httpx.WriteError(w, http.StatusNotFound, err)
-			return
-		}
-		log.Printf("user get: %v", err)
-		httpx.WriteError(w, http.StatusInternalServerError, errors.New("internal error"))
+		httpx.WriteServiceError(w, "user get", err)
 		return
 	}
 
