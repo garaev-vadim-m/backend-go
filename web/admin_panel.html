@@ -126,12 +126,7 @@
       cell: (row, col) => {
         if (col === "status") return row.status ? `${row.status.name} (${row.status.code})` : "";
         if (col === "rule") return row.rule ? `${row.rule.name} (${row.rule.code})` : "";
-        if (col === "created_at" || col === "updated_at") {
-          const value = row[col];
-          if (!value) return "";
-          const date = new Date(value);
-          return Number.isNaN(date.getTime()) ? value : date.toLocaleString("ru-RU");
-        }
+        if (col === "created_at" || col === "updated_at") return formatDate(row[col]);
         return row[col];
       },
     },
@@ -206,6 +201,49 @@
         return row[col];
       },
     },
+    orders: {
+      label: "Orders",
+      list: "/orders",
+      get: (id) => `/order?id=${encodeURIComponent(id)}`,
+      readOnly: true,
+      columns: ["id", "user_id", "user_name", "user_email", "status", "total", "created_at"],
+      cell: (row, col) => (col === "created_at" ? formatDate(row[col]) : row[col]),
+    },
+    orderItems: {
+      label: "Order items",
+      list: "/order-items",
+      readOnly: true,
+      columns: ["order_id", "product_id", "product_name", "quantity", "price", "total"],
+    },
+    carts: {
+      label: "Carts",
+      list: "/carts",
+      get: (id) => `/carts?id=${encodeURIComponent(id)}`,
+      readOnly: true,
+      adminOnly: true,
+      columns: ["id", "user_id", "user_name", "user_email", "anon_id", "created_at", "updated_at"],
+      cell: (row, col) => (col === "created_at" || col === "updated_at" ? formatDate(row[col]) : row[col]),
+    },
+    cartItems: {
+      label: "Cart items",
+      list: "/cart-items",
+      readOnly: true,
+      adminOnly: true,
+      columns: ["cart_id", "product_id", "product_name", "quantity", "price", "total"],
+    },
+    sessions: {
+      label: "Sessions",
+      list: "/sessions",
+      get: (id) => `/sessions?id=${encodeURIComponent(id)}`,
+      readOnly: true,
+      adminOnly: true,
+      columns: ["id", "user_id", "user_name", "user_email", "token_prefix", "created_at", "expires_at", "revoked_at", "active"],
+      cell: (row, col) => {
+        if (col === "created_at" || col === "expires_at" || col === "revoked_at") return formatDate(row[col]);
+        if (col === "active") return row.active ? "true" : "false";
+        return row[col];
+      },
+    },
   };
 
   const baseInput = document.getElementById("base");
@@ -256,7 +294,7 @@
     adminOnlyDetails.forEach(({ button, input }) => {
       button.disabled = !canManageEntities;
       input.disabled = !canManageEntities;
-      button.title = canManageEntities ? "" : "Только пользователь с ролью admin может просматривать карточки пользователей";
+      button.title = canManageEntities ? "" : "Только пользователь с ролью admin может просматривать эти карточки";
     });
   }
 
@@ -329,6 +367,14 @@
   }
 
   const cell = (v) => (v === null || v === undefined ? "" : String(v));
+  const esc = (v) => cell(v).replace(/[&<>"']/g, (ch) => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+  }[ch]));
+  const formatDate = (value) => {
+    if (!value) return "";
+    const date = new Date(value);
+    return Number.isNaN(date.getTime()) ? value : date.toLocaleString("ru-RU");
+  };
 
   function buildBody(entity, values) {
     const body = {};
@@ -361,6 +407,7 @@
         <button data-refresh>Обновить</button>
         <span class="grow"></span>
       </h2>
+      ${entity.readOnly ? "" : `
       <form data-form class="row">
         ${entity.fields.map((f) => {
           const attrs = [
@@ -384,7 +431,7 @@
         <button type="submit" class="primary" data-submit>Создать</button>
         <button type="button" data-cancel hidden>Отмена</button>
         <input type="hidden" name="__id" />
-      </form>
+      </form>`}
       ${entity.get ? `
         <div class="row" data-detail-form>
           <div class="field"><label>Карточка ${entity.label} по ID</label><input type="number" min="1" step="1" data-detail-id placeholder="ID" /></div>
@@ -399,13 +446,13 @@
     const form = section.querySelector("[data-form]");
     const submitBtn = section.querySelector("[data-submit]");
     const cancelBtn = section.querySelector("[data-cancel]");
-    const idInput = form.elements.__id;
+    const idInput = form ? form.elements.__id : null;
     const tableBox = section.querySelector("[data-table]");
     const detailIdInput = section.querySelector("[data-detail-id]");
     const detailLoadBtn = section.querySelector("[data-detail-load]");
     const detailResult = section.querySelector("[data-detail-result]");
 
-    submitButtons.push(submitBtn);
+    if (submitBtn) submitButtons.push(submitBtn);
     if (entity.adminOnly && detailLoadBtn) {
       adminOnlyDetails.push({ button: detailLoadBtn, input: detailIdInput });
     }
@@ -485,15 +532,16 @@
         tableBox.innerHTML = `<span class="muted">пусто</span>`;
         return;
       }
-      const cols = entity.columns || ["id", ...entity.fields.map((f) => f.name)];
-      const head = `<tr>${cols.map((c) => `<th>${c}</th>`).join("")}<th></th></tr>`;
+      const cols = entity.columns || ["id", ...(entity.fields || []).map((f) => f.name)];
+      const head = `<tr>${cols.map((c) => `<th>${esc(c)}</th>`).join("")}${entity.readOnly ? "" : "<th></th>"}</tr>`;
       const body = rows
         .map((row) => {
-          const tds = cols.map((c) => `<td>${cell(entity.cell ? entity.cell(row, c) : row[c])}</td>`).join("");
+          const tds = cols.map((c) => `<td>${esc(entity.cell ? entity.cell(row, c) : row[c])}</td>`).join("");
+          if (entity.readOnly) return `<tr>${tds}</tr>`;
           const mutationDisabled = !canManageEntities;
           return `<tr>${tds}<td class="actions">
-            <button data-edit="${cell(row.id)}" ${mutationDisabled ? "disabled title=\"Только роль admin\"" : ""}>Изменить</button>
-            <button data-del="${cell(row.id)}" class="danger" ${mutationDisabled ? "disabled title=\"Только роль admin\"" : ""}>Удалить</button>
+            <button data-edit="${esc(row.id)}" ${mutationDisabled ? "disabled title=\"Только роль admin\"" : ""}>Изменить</button>
+            <button data-del="${esc(row.id)}" class="danger" ${mutationDisabled ? "disabled title=\"Только роль admin\"" : ""}>Удалить</button>
           </td></tr>`;
         })
         .join("");
@@ -537,69 +585,71 @@
 
     async function load() {
       if (entity.adminOnly && !canManageEntities) {
-        tableBox.innerHTML = `<span class="muted">Недостаточно прав для просмотра пользователей</span>`;
+        tableBox.innerHTML = `<span class="muted">Недостаточно прав для просмотра «${esc(entity.label)}»</span>`;
         return;
       }
       // Варианты select'ов подтягиваем вместе со списком, чтобы новые
       // статусы/роли сразу были видны в выпадающих списках.
-      await fillSelects();
+      if (!entity.readOnly) await fillSelects();
       try {
         const { ok, status, data } = await api("GET", entity.list);
         if (!ok) throw new Error(responseError(status, data));
         render(Array.isArray(data) ? data : []);
       } catch (e) {
-        tableBox.innerHTML = `<span class="muted">${e.message}</span>`;
+        tableBox.innerHTML = `<span class="muted">${esc(e.message)}</span>`;
         log(`${entity.label}: ${e.message}`, "err");
       }
     }
 
-    form.addEventListener("submit", async (ev) => {
-      ev.preventDefault();
-      if (!canManageEntities) {
-        log(`${entity.label}: недостаточно прав для изменения данных`, "err");
-        return;
-      }
-      const values = {};
-      for (const f of entity.fields) values[f.name] = form.elements[f.name].value;
-
-      const passwordField = form.elements.password;
-      if (passwordField?.value) {
-        const bytes = new TextEncoder().encode(passwordField.value).length;
-        if (bytes < 8 || bytes > 72) {
-          log(`${entity.label}: пароль должен быть 8–72 байта (сейчас ${bytes})`, "err");
-          passwordField.focus();
+    if (!entity.readOnly) {
+      form.addEventListener("submit", async (ev) => {
+        ev.preventDefault();
+        if (!canManageEntities) {
+          log(`${entity.label}: недостаточно прав для изменения данных`, "err");
           return;
         }
-      }
+        const values = {};
+        for (const f of entity.fields) values[f.name] = form.elements[f.name].value;
 
-      for (const f of entity.fields) {
-        const input = form.elements[f.name];
-        if (!f.pattern || !input?.value) continue;
-        if (!new RegExp(`^(?:${f.pattern})$`).test(input.value)) {
-          log(`${entity.label}: ${f.label} ${f.title || "имеет неверный формат"}`, "err");
-          input.focus();
-          return;
+        const passwordField = form.elements.password;
+        if (passwordField?.value) {
+          const bytes = new TextEncoder().encode(passwordField.value).length;
+          if (bytes < 8 || bytes > 72) {
+            log(`${entity.label}: пароль должен быть 8–72 байта (сейчас ${bytes})`, "err");
+            passwordField.focus();
+            return;
+          }
         }
-      }
 
-      const body = buildBody(entity, values);
-      const id = idInput.value;
-      try {
-        const { ok, status, data } = await api(
-          id ? "PUT" : "POST",
-          id ? entity.update(id) : entity.create,
-          body
-        );
-        if (!ok) throw new Error(responseError(status, data));
-        log(`${entity.label}: ${id ? `id=${id} обновлён` : "создано"}`, "ok");
-        resetForm();
-        load();
-      } catch (e) {
-        log(`${entity.label}: ${e.message}`, "err");
-      }
-    });
+        for (const f of entity.fields) {
+          const input = form.elements[f.name];
+          if (!f.pattern || !input?.value) continue;
+          if (!new RegExp(`^(?:${f.pattern})$`).test(input.value)) {
+            log(`${entity.label}: ${f.label} ${f.title || "имеет неверный формат"}`, "err");
+            input.focus();
+            return;
+          }
+        }
 
-    cancelBtn.addEventListener("click", resetForm);
+        const body = buildBody(entity, values);
+        const id = idInput.value;
+        try {
+          const { ok, status, data } = await api(
+            id ? "PUT" : "POST",
+            id ? entity.update(id) : entity.create,
+            body
+          );
+          if (!ok) throw new Error(responseError(status, data));
+          log(`${entity.label}: ${id ? `id=${id} обновлён` : "создано"}`, "ok");
+          resetForm();
+          load();
+        } catch (e) {
+          log(`${entity.label}: ${e.message}`, "err");
+        }
+      });
+
+      cancelBtn.addEventListener("click", resetForm);
+    }
     section.querySelector("[data-refresh]").addEventListener("click", load);
     loaders.push(load);
   }

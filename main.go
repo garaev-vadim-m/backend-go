@@ -17,6 +17,7 @@ import (
 	controllerProduct "hello-go-backend/internal/product/controller"
 	controllerRules "hello-go-backend/internal/rules/controller"
 	"hello-go-backend/internal/session"
+	controllerSession "hello-go-backend/internal/session/controller"
 	controllerStatus "hello-go-backend/internal/status/controller"
 	controllerUser "hello-go-backend/internal/user/controller"
 	controllerUserStatus "hello-go-backend/internal/user_status/controller"
@@ -188,11 +189,20 @@ func main() {
 	mux.Handle("GET /cart", auth.Optional(http.HandlerFunc(cartHandler.Get)))
 	mux.Handle("POST /cart/items", auth.Optional(http.HandlerFunc(cartHandler.AddItem)))
 	mux.Handle("DELETE /cart/items", auth.Optional(http.HandlerFunc(cartHandler.RemoveItem)))
+	mux.Handle("GET /carts", auth.RequireRole("admin", http.HandlerFunc(cartHandler.AdminCarts)))
+	mux.Handle("GET /cart-items", auth.RequireRole("admin", http.HandlerFunc(cartHandler.GetItems)))
 	//END CART
 	//ORDER
 	orderHandler := controllerOrder.NewHandler(database.DB)
 	mux.Handle("POST /order/checkout", auth.Require(http.HandlerFunc(orderHandler.Checkout)))
+	mux.Handle("GET /orders", auth.Require(http.HandlerFunc(orderHandler.GetAll)))
+	mux.Handle("GET /order", auth.Require(http.HandlerFunc(orderHandler.Get)))
+	mux.Handle("GET /order-items", auth.Require(http.HandlerFunc(orderHandler.GetItems)))
 	//END ORDER
+	//SESSION
+	sessionHandler := controllerSession.NewHandler(database.DB)
+	mux.Handle("GET /sessions", auth.RequireRole("admin", http.HandlerFunc(sessionHandler.AdminSessions)))
+	//END SESSION
 
 	fmt.Println("Server running on :8080")
 	if err := http.ListenAndServe(":8080", corsMiddleware(parseOrigins(os.Getenv("CORS_ORIGINS")), mux)); err != nil {
