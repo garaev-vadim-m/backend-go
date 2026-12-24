@@ -19,13 +19,18 @@ func New(db *sql.DB, max int, window time.Duration) *Limiter {
 }
 
 // Blocked возвращает true и время до снятия блокировки, если лимит достигнут.
+// Время берём из базы (now()), как и в Fail, чтобы часы приложения не влияли на окно.
 func (l *Limiter) Blocked(ctx context.Context, key string) (bool, time.Duration, error) {
 	var failures int
-	var windowStart time.Time
+	var remainSec float64
 
-	err := l.db.QueryRowContext(ctx,
-		`SELECT failures, window_start FROM login_attempts WHERE key = $1`, key,
-	).Scan(&failures, &windowStart)
+	err := l.db.QueryRowContext(ctx, `
+		SELECT failures,
+		       EXTRACT(EPOCH FROM (window_start + make_interval(secs => $2) - now()))
+		FROM login_attempts
+		WHERE key = $1`,
+		key, l.window.Seconds(),
+	).Scan(&failures, &remainSec)
 	if err == sql.ErrNoRows {
 		return false, 0, nil
 	}
@@ -33,11 +38,12 @@ func (l *Limiter) Blocked(ctx context.Context, key string) (bool, time.Duration,
 		return false, 0, err
 	}
 
-	end := windowStart.Add(l.window)
-	if time.Now().After(end) || failures < l.max {
+	// Окно истекло или порог не достигнут: вход разрешён.
+	// Сам счётчик сбросится при следующем Fail.
+	if remainSec <= 0 || failures < l.max {
 		return false, 0, nil
 	}
-	return true, time.Until(end), nil
+	return true, time.Duration(remainSec * float64(time.Second)), nil
 }
 
 // Fail засчитывает неудачную попытку. Если окно истекло, счётчик начинается заново.
